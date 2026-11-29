@@ -43,6 +43,7 @@ trait Pages
     /** Array of page numbers where a new page group was started (the page numbers are the keys of the array). */
     protected array $pageGroupStarts = [];
     protected array $pageLengths = [];
+    /** @see self::PAGE_MODES */
     protected string $pageMode = self::USE_NONE;
     protected array $pageObjectIDs = [];
     protected array $pageObjects = [];

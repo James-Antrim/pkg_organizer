@@ -192,6 +192,117 @@ class PDF
     }
 
     /**
+     * Appends the catalog object and returns its id.
+     * @return string
+     */
+    protected function appendCatalog(): string
+    {
+        $xmpObjectID = $this->appendXMP();
+
+        // start catalog
+        $objectID = $this->appendObject();
+        $out      = '<< /Type /Catalog /Version /1.7 /Pages 1 0 R /Names <<';
+
+        if ($this->javascriptCounter) {
+            $out .= ' /JavaScript ' . $this->javascriptCounter;
+        }
+
+        if ($this->embeddedFileNames) {
+            $out .= ' /EmbeddedFiles <</Names [';
+            foreach ($this->embeddedFileNames as $name => $reference) {
+                $out .= ' ' . $this->metadataDataString($name) . ' ' . $reference;
+            }
+            $out .= ' ]>>';
+        }
+
+        $out .= ' >>';
+
+        if ($this->namedDestinationsMap) {
+            $out .= ' /Dests ' . ($this->namedDestinationID) . ' 0 R';
+        }
+
+        $out .= $this->viewerPreferences();
+        $out .= ' /PageLayout /' . $this->layoutMode;
+
+        // The page mode was originally the set one regardless. It smelled like an error, but I have built no test cases.
+        if (count($this->outlines) > 0) {
+            $out .= ' /Outlines ' . $this->outlineRoot . ' 0 R';
+            $out .= ' /PageMode /UseOutlines';
+        }
+        else {
+            $out .= ' /PageMode /' . $this->pageMode;
+        }
+
+        $out .= match ($this->pageZoom) {
+            self::FULL_PAGE => ' /OpenAction [' . $this->pageObjectIDs[1] . ' 0 R /Fit]',
+            self::FULL_WIDTH => ' /OpenAction [' . $this->pageObjectIDs[1] . ' 0 R /FitH null]',
+            self::REAL_SIZE => ' /OpenAction [' . $this->pageObjectIDs[1] . ' 0 R /XYZ null null 1]',
+            default => '',
+        };
+
+        $out .= ' /Metadata ' . $xmpObjectID . ' 0 R';
+
+        if (!empty($this->layers)) {
+            $objects = '';
+            $off     = '';
+            $lock    = '';
+            foreach ($this->layers as $layer) {
+                $object  = ' ' . $layer['objectID'] . ' 0 R';
+                $objects .= $object;
+                if ($layer['view'] === false) {
+                    $off .= $object;
+                }
+                if ($layer['lock']) {
+                    $lock .= $object;
+                }
+            }
+            $out .= ' /OCProperties << /OCGs [' . $objects . ']';
+            $out .= ' /D <<';
+            $out .= ' /Name ' . $this->metadataTextString('Layers');
+            $out .= ' /Creator ' . $this->metadataTextString($this->creator);
+            $out .= ' /BaseState /ON';
+            $out .= ' /OFF [' . $off . ']';
+            $out .= ' /Locked [' . $lock . ']';
+            $out .= ' /Intent /View';
+            $out .= ' /AS [';
+            $out .= ' << /Event /Print /OCGs [' . $objects . '] /Category [/Print] >>';
+            $out .= ' << /Event /View /OCGs [' . $objects . '] /Category [/View] >>';
+            $out .= ' ]';
+            $out .= ' /Order [' . $objects . ']';
+            $out .= ' /ListMode /AllPages';
+            $out .= ' >>';
+            $out .= ' >>';
+        }
+
+        // AcroForm
+        if (!empty($this->annotationIDs)) {
+            $out    .= ' /AcroForm <<';
+            $fields = '';
+            foreach ($this->annotationIDs as $fieldID) {
+                $fields .= ' ' . $fieldID . ' 0 R';
+            }
+            $out .= ' /Fields [' . $fields . ']';
+            // It's better to turn off this value and set the appearance stream for each annotation (/AP) to avoid conflicts with signature fields.
+            $out .= ' /NeedAppearances false';
+            if (isset($this->annotationFonts) and !empty($this->annotationFonts)) {
+                $out .= ' /DR <<';
+                $out .= ' /Font <<';
+                foreach ($this->annotationFonts as $fontKey => $fontID) {
+                    $out .= ' /F' . $fontID . ' ' . $this->fontObjectIDs[$fontKey] . ' 0 R';
+                }
+                $out .= ' >> >>';
+            }
+            $font = $this->fontBuffer(self::HELVETICA);
+            $out  .= ' /DA (/F' . $font['i'] . ' 0 Tf 0 g) /Q 0 >>';
+        }
+
+        $out .= ' >>';
+        $out .= "\n" . 'endobj';
+        $this->append($out);
+        return $objectID;
+    }
+
+    /**
      * Adds some metadata information (Document Information Dictionary)
      * (see Chapter 14.3.3 Document Information Dictionary of PDF32000_2008.pdf Reference)
      * @return string
@@ -920,121 +1031,6 @@ class PDF
 
 
     /**
-     * Output Catalog.
-     * @return int object id
-     */
-    protected function appendCatalog(): string
-    {
-        $xmpObjectID = $this->appendXMP();
-
-        // start catalog
-        $oid = $this->appendObject();
-        $out = '<< /Type /Catalog /Version /1.7 /Pages 1 0 R /Names <<';
-
-        if ($this->javascriptCounter) {
-            $out .= ' /JavaScript ' . $this->javascriptCounter;
-        }
-
-        if ($this->embeddedFileNames) {
-            $out .= ' /EmbeddedFiles <</Names [';
-            foreach ($this->embeddedFileNames as $name => $reference) {
-                $out .= ' ' . $this->metadataDataString($name) . ' ' . $reference;
-            }
-            $out .= ' ]>>';
-        }
-
-        $out .= ' >>';
-
-        if ($this->namedDestinationsMap) {
-            $out .= ' /Dests ' . ($this->namedDestinationID) . ' 0 R';
-        }
-
-        $out .= $this->viewerPreferences();
-        if (isset($this->layoutMode) and (!StaticMethods::empty_string($this->layoutMode))) {
-            $out .= ' /PageLayout /' . $this->layoutMode;
-        }
-        if (isset($this->pageMode) and (!StaticMethods::empty_string($this->pageMode))) {
-            $out .= ' /PageMode /' . $this->pageMode;
-        }
-        if (count($this->outlines) > 0) {
-            $out .= ' /Outlines ' . $this->OutlineRoot . ' 0 R';
-            $out .= ' /PageMode /UseOutlines';
-        }
-        //$out .= ' /Threads []';
-        if ($this->pageZoom === self::FULL_PAGE) {
-            $out .= ' /OpenAction [' . $this->pageObjectIDs[1] . ' 0 R /Fit]';
-        }
-        elseif ($this->pageZoom === self::FULL_WIDTH) {
-            $out .= ' /OpenAction [' . $this->pageObjectIDs[1] . ' 0 R /FitH null]';
-        }
-        elseif ($this->pageZoom === self::REAL_SIZE) {
-            $out .= ' /OpenAction [' . $this->pageObjectIDs[1] . ' 0 R /XYZ null null 1]';
-        }
-        $out .= ' /Metadata ' . $xmpObjectID . ' 0 R';
-        if (!empty($this->layers)) {
-            $lyrobjs      = '';
-            $lyrobjs_off  = '';
-            $lyrobjs_lock = '';
-            foreach ($this->layers as $layer) {
-                $layer_obj_ref = ' ' . $layer['objid'] . ' 0 R';
-                $lyrobjs       .= $layer_obj_ref;
-                if ($layer['view'] === false) {
-                    $lyrobjs_off .= $layer_obj_ref;
-                }
-                if ($layer['lock']) {
-                    $lyrobjs_lock .= $layer_obj_ref;
-                }
-            }
-            $out .= ' /OCProperties << /OCGs [' . $lyrobjs . ']';
-            $out .= ' /D <<';
-            $out .= ' /Name ' . $this->metadataTextString('Layers');
-            $out .= ' /Creator ' . $this->metadataTextString('TCPDF');
-            $out .= ' /BaseState /ON';
-            $out .= ' /OFF [' . $lyrobjs_off . ']';
-            $out .= ' /Locked [' . $lyrobjs_lock . ']';
-            $out .= ' /Intent /View';
-            $out .= ' /AS [';
-            $out .= ' << /Event /Print /OCGs [' . $lyrobjs . '] /Category [/Print] >>';
-            $out .= ' << /Event /View /OCGs [' . $lyrobjs . '] /Category [/View] >>';
-            $out .= ' ]';
-            $out .= ' /Order [' . $lyrobjs . ']';
-            $out .= ' /ListMode /AllPages';
-            //$out .= ' /RBGroups ['..']';
-            //$out .= ' /Locked ['..']';
-            $out .= ' >>';
-            $out .= ' >>';
-        }
-        // AcroForm
-        if (!empty($this->annotationIDs)) {
-            $out     .= ' /AcroForm <<';
-            $objrefs = '';
-            if (!empty($this->annotationIDs)) {
-                foreach ($this->annotationIDs as $objid) {
-                    $objrefs .= ' ' . $objid . ' 0 R';
-                }
-            }
-            $out .= ' /Fields [' . $objrefs . ']';
-            // It's better to turn off this value and set the appearance stream for each annotation (/AP) to avoid conflicts with signature fields.
-            $out .= ' /NeedAppearances false';
-            if (isset($this->annotationFonts) and !empty($this->annotationFonts)) {
-                $out .= ' /DR <<';
-                $out .= ' /Font <<';
-                foreach ($this->annotationFonts as $fontKey => $fontID) {
-                    $out .= ' /F' . $fontID . ' ' . $this->fontObjectIDs[$fontKey] . ' 0 R';
-                }
-                $out .= ' >> >>';
-            }
-            $font = $this->fontBuffer('helvetica');
-            $out  .= ' /DA (/F' . $font['i'] . ' 0 Tf 0 g) /Q 0';
-            $out  .= ' >>';
-        }
-        $out .= ' >>';
-        $out .= "\n" . 'endobj';
-        $this->append($out);
-        return $oid;
-    }
-
-    /**
      * Print a Linear Barcode.
      * @param string     $code
      * @param string     $type
@@ -1517,17 +1513,6 @@ class PDF
      */
     protected $lispacer = '';
 
-    // --- bookmark ---
-
-    /**
-     * Outlines for bookmark.
-     */
-    protected $outlines = [];
-
-    /**
-     * Outline root for bookmark.
-     */
-    protected $OutlineRoot;
 
     // --- javascript and form ---
 
@@ -3594,7 +3579,7 @@ class PDF
         if (!empty($this->layers)) {
             $out .= ' /Properties <<';
             foreach ($this->layers as $layer) {
-                $out .= ' /' . $layer['layer'] . ' ' . $layer['objid'] . ' 0 R';
+                $out .= ' /' . $layer['layer'] . ' ' . $layer['objectID'] . ' 0 R';
             }
             $out .= ' >>';
         }
@@ -3876,10 +3861,10 @@ class PDF
             return;
         }
         foreach ($this->layers as $key => $layer) {
-            $this->layers[$key]['objid'] = $this->appendObject();
-            $out                         = '<< /Type /OCG';
-            $out                         .= ' /Name ' . $this->metadataTextString($layer['name']);
-            $out                         .= ' /Usage <<';
+            $this->layers[$key]['objectID'] = $this->appendObject();
+            $out                            = '<< /Type /OCG';
+            $out                            .= ' /Name ' . $this->metadataTextString($layer['name']);
+            $out                            .= ' /Usage <<';
             if (isset($layer['print']) and ($layer['print'] !== NULL)) {
                 $out .= ' /Print <</PrintState /' . ($layer['print'] ? 'ON' : 'OFF') . '>>';
             }

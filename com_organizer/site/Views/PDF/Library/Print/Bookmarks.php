@@ -6,6 +6,9 @@ trait Bookmarks
 {
 #region //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////DONE
 
+    protected string $outlineRoot = '';
+    protected array $outlines = [];
+
 #endregion
 #region //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////PROCESSED
 
@@ -230,7 +233,7 @@ trait Bookmarks
             $this->append($out);
         }
         //Outline root
-        $this->OutlineRoot = $this->appendObject();
+        $this->outlineRoot = $this->appendObject();
         $this->append('<< /Type /Outlines /First ' . $n . ' 0 R /Last ' . ($n + $lru[0]) . ' 0 R >>' . "\n" . 'endobj');
     }
 
