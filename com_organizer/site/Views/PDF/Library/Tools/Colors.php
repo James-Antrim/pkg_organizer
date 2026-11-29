@@ -270,7 +270,7 @@ trait Colors
 
         if ($this->inXObject) {
             // we are inside an XObject template
-            $this->xObjects[$this->xObjectID]['spot_colors'][$color] = $this->spotColors[$color];
+            $this->xObjects[$this->xObjectID]['spotColors'][$color] = $this->spotColors[$color];
         }
 
         return $command;

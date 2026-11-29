@@ -74,6 +74,7 @@ class PDF
     protected int $state = self::INITIAL;
     protected string $subject = '';
     protected string $title = '';
+    protected array $transparencies = [];
     protected bool $underline = false;
     protected string $unit = self::MILLIMETER;
     /** Preserves the ids of files who have had all properties unset. */
@@ -152,8 +153,7 @@ class PDF
         $blendMode = in_array($blendMode, self::BLEND_MODES) ? $blendMode : self::NORMAL;
 
         $this->alpha = ['CA' => $stroking, 'ca' => $nonStroking, 'BM' => '/' . $blendMode, 'AIS' => $ais];
-        $gs          = $this->addExtGState($this->alpha);
-        $this->setExtGState($gs);
+        $this->transparency($this->alpha);
 
         return $this->alpha;
     }
@@ -383,6 +383,24 @@ class PDF
     protected function appendSaveGraphicsState(): void
     {
         $this->append('q');
+    }
+
+    /** Append transparency objects. */
+    protected function appendTransparencies(): void
+    {
+        foreach ($this->transparencies as $i => $ext) {
+            $this->transparencies[$i]['n'] = $this->appendObject();
+
+            $out = '<< /Type /ExtGState';
+            foreach ($ext['parameters'] as $key => $value) {
+                // bool / float
+                $value = (string) $value;
+                $out   .= " /$key $value";
+            }
+            $out .= ' >>';
+            $out .= "\n" . 'endobj';
+            $this->append($out);
+        }
     }
 
     /**
@@ -726,6 +744,43 @@ class PDF
     }
 
     /**
+     * Create a transparency configuration if the given settings have not been previously configured and append the transparency index to the document.
+     * @param array $settings
+     * @param bool  $append
+     * @return void
+     */
+    protected function transparency(array $settings, bool $append = true): void
+    {
+        $objectIndex = 0;
+        // Check for an existing object matching the given parameters
+        foreach ($this->transparencies as $existingIndex => $transparency) {
+            if ($transparency['parameters'] === $settings) {
+                $objectIndex = $existingIndex;
+                if ($this->inXObject) {
+                    // we are inside an XObject template
+                    $this->xObjects[$this->xObjectID]['transparencies'][$existingIndex] = $transparency;
+                }
+                break;
+            }
+        }
+
+        if (!$objectIndex) {
+            $objectIndex = (count($this->transparencies) + 1);
+
+            $this->transparencies[$objectIndex] = ['parameters' => $settings];
+            if ($this->inXObject) {
+                // we are inside an XObject template
+                $this->xObjects[$this->xObjectID]['transparencies'][$objectIndex] = $this->transparencies[$objectIndex];
+            }
+        }
+
+        // It feels like this should only be performed on new indexes, but the previous implementation hat it for both...
+        if ($append and $this->state === self::READY) {
+            $this->append(sprintf('/GS%d gs', $objectIndex));
+        }
+    }
+
+    /**
      * Unset properties.
      * @param bool $all          if true destroys all class variables, otherwise preserves critical variables.
      * @param bool $preserveCopy if true preserves the clone property
@@ -1031,6 +1086,101 @@ class PDF
 
 
     /**
+     * Output Resources.
+     */
+    protected function appendResources(): void
+    {
+        $this->appendTransparencies();
+        $this->_putocg();
+        $this->_putfonts();
+        $this->appendImages();
+        $this->appendSpotColors();
+        $this->_putshaders();
+        $this->_putxobjects();
+        $this->_putresourcedict();
+        $this->appendNamedDestinations();
+        $this->_putEmbeddedFiles();
+        $this->_putannotsobjs();
+        $this->appendJavascript();
+        $this->_putbookmarks();
+    }
+
+    /**
+     * Output end of document (EOF).
+     */
+    protected function appendEOD(): void
+    {
+        if (isset($this->currentFont['fontKey']) and isset($this->currentFont['subsetCharacters'])) {
+            // save subset chars of the previous font
+            $this->fontSubBuffer($this->currentFont['fontKey'], 'subsetCharacters', $this->currentFont['subsetCharacters']);
+        }
+        $this->state = self::NEUTRAL;
+        $this->append('%PDF-1.7');
+        $this->append('%' . chr(0xe2) . chr(0xe3) . chr(0xcf) . chr(0xd3));
+        $this->appendPages();
+        $this->appendResources();
+        // Info
+        $objid_info = $this->appendMetadata();
+        // Catalog
+        $objid_catalog = $this->appendCatalog();
+        // Cross-ref
+        $o = $this->bufferLength;
+        // XREF section
+        $this->append('xref');
+        $this->append('0 ' . ($this->objectNumber + 1));
+        $this->append('0000000000 65535 f ');
+        $freegen = ($this->objectNumber + 2);
+        for ($i = 1; $i <= $this->objectNumber; ++$i) {
+            if (!isset($this->objectOffsets[$i]) and ($i > 1)) {
+                $this->append(sprintf('0000000000 %05d f ', $freegen));
+                ++$freegen;
+            }
+            else {
+                $this->append(sprintf('%010d 00000 n ', $this->objectOffsets[$i]));
+            }
+        }
+        // TRAILER
+        $out = 'trailer' . "\n";
+        $out .= '<<';
+        $out .= ' /Size ' . ($this->objectNumber + 1);
+        $out .= ' /Root ' . $objid_catalog . ' 0 R';
+        $out .= ' /Info ' . $objid_info . ' 0 R';
+        $out .= ' /ID [ <' . $this->fileID . '> <' . $this->fileID . '> ]';
+        $out .= ' >>';
+        $this->append($out);
+        $this->append('startxref');
+        $this->append($o);
+        $this->append('%%EOF');
+        $this->state = self::FINAL;
+    }
+
+    /**
+     * Terminates the PDF document.
+     * It is not necessary to call this method explicitly because Output() does it automatically.
+     * If the document contains no page, AddPage() is called to prevent from getting an invalid document.
+     * @see   Output()
+     */
+    public function close()
+    {
+        if ($this->state === self::FINAL) {
+            return;
+        }
+
+        if ($this->page === 0) {
+            $this->addPage();
+        }
+
+        $this->endLayer();
+
+        // close page
+        $this->closePage();
+        // close document
+        $this->appendEOD();
+        // unset all class variables (except critical ones)
+        $this->unsetProperties(false);
+    }
+
+    /**
      * Print a Linear Barcode.
      * @param string     $code
      * @param string     $type
@@ -1329,32 +1479,6 @@ class PDF
     }
 
     /**
-     * Terminates the PDF document.
-     * It is not necessary to call this method explicitly because Output() does it automatically.
-     * If the document contains no page, AddPage() is called to prevent from getting an invalid document.
-     * @see   Output()
-     */
-    public function close()
-    {
-        if ($this->state === self::FINAL) {
-            return;
-        }
-
-        if ($this->page === 0) {
-            $this->addPage();
-        }
-
-        $this->endLayer();
-
-        // close page
-        $this->closePage();
-        // close document
-        $this->_enddoc();
-        // unset all class variables (except critical ones)
-        $this->unsetProperties(false);
-    }
-
-    /**
      * Batch getter / setter for graphics configuration properties. Setting is only enabled when the document is in a READY state.
      * @param array $parameters array of graphic variables to set
      * @param bool  $extended   whether to set extended graphic variables
@@ -1515,11 +1639,6 @@ class PDF
 
 
     // --- javascript and form ---
-
-    /**
-     * Array of transparency objects and parameters.
-     */
-    protected array $extgstates = [];
 
     /**
      * End position of the latest inserted line.
@@ -3468,16 +3587,16 @@ class PDF
                 $out    .= ' /Matrix [1 0 0 1 0 0]';
                 $out    .= ' /Resources <<';
                 $out    .= ' /ProcSet [/PDF /Text /ImageB /ImageC /ImageI]';
-                if (isset($data['extgstates']) and !empty($data['extgstates'])) {
+                if (!empty($data['transparencies'])) {
                     $out .= ' /ExtGState <<';
-                    foreach ($data['extgstates'] as $k => $extgstate) {
-                        if (isset($this->extgstates[$k]['name'])) {
-                            $out .= ' /' . $this->extgstates[$k]['name'];
+                    foreach ($data['transparencies'] as $k => $extgstate) {
+                        if (isset($this->transparencies[$k]['name'])) {
+                            $out .= ' /' . $this->transparencies[$k]['name'];
                         }
                         else {
                             $out .= ' /GS' . $k;
                         }
-                        $out .= ' ' . $this->extgstates[$k]['n'] . ' 0 R';
+                        $out .= ' ' . $this->transparencies[$k]['n'] . ' 0 R';
                     }
                     $out .= ' >>';
                 }
@@ -3494,9 +3613,9 @@ class PDF
                     $out .= ' /Shading <<' . $gs . ' >>';
                 }
                 // spot colors
-                if (isset($data['spot_colors']) and !empty($data['spot_colors'])) {
+                if (isset($data['spotColors']) and !empty($data['spotColors'])) {
                     $out .= ' /ColorSpace <<';
-                    foreach ($data['spot_colors'] as $name => $color) {
+                    foreach ($data['spotColors'] as $name => $color) {
                         $out .= ' /CS' . $color['i'] . ' ' . $this->spotColors[$name]['n'] . ' 0 R';
                     }
                     $out .= ' >>';
@@ -3584,9 +3703,9 @@ class PDF
             $out .= ' >>';
         }
         // transparency
-        if (isset($this->extgstates) and !empty($this->extgstates)) {
+        if (isset($this->transparencies) and !empty($this->transparencies)) {
             $out .= ' /ExtGState <<';
-            foreach ($this->extgstates as $k => $extgstate) {
+            foreach ($this->transparencies as $k => $extgstate) {
                 if (isset($extgstate['name'])) {
                     $out .= ' /' . $extgstate['name'];
                 }
@@ -3620,75 +3739,6 @@ class PDF
         $out .= ' >>';
         $out .= "\n" . 'endobj';
         $this->append($out);
-    }
-
-    /**
-     * Output Resources.
-     */
-    protected function _putresources()
-    {
-        $this->_putextgstates();
-        $this->_putocg();
-        $this->_putfonts();
-        $this->appendImages();
-        $this->appendSpotColors();
-        $this->_putshaders();
-        $this->_putxobjects();
-        $this->_putresourcedict();
-        $this->appendNamedDestinations();
-        $this->_putEmbeddedFiles();
-        $this->_putannotsobjs();
-        $this->appendJavascript();
-        $this->_putbookmarks();
-    }
-
-    /**
-     * Output end of document (EOF).
-     */
-    protected function _enddoc()
-    {
-        if (isset($this->currentFont['fontKey']) and isset($this->currentFont['subsetCharacters'])) {
-            // save subset chars of the previous font
-            $this->fontSubBuffer($this->currentFont['fontKey'], 'subsetCharacters', $this->currentFont['subsetCharacters']);
-        }
-        $this->state = self::NEUTRAL;
-        $this->append('%PDF-1.7');
-        $this->append('%' . chr(0xe2) . chr(0xe3) . chr(0xcf) . chr(0xd3));
-        $this->appendPages();
-        $this->_putresources();
-        // Info
-        $objid_info = $this->appendMetadata();
-        // Catalog
-        $objid_catalog = $this->appendCatalog();
-        // Cross-ref
-        $o = $this->bufferLength;
-        // XREF section
-        $this->append('xref');
-        $this->append('0 ' . ($this->objectNumber + 1));
-        $this->append('0000000000 65535 f ');
-        $freegen = ($this->objectNumber + 2);
-        for ($i = 1; $i <= $this->objectNumber; ++$i) {
-            if (!isset($this->objectOffsets[$i]) and ($i > 1)) {
-                $this->append(sprintf('0000000000 %05d f ', $freegen));
-                ++$freegen;
-            }
-            else {
-                $this->append(sprintf('%010d 00000 n ', $this->objectOffsets[$i]));
-            }
-        }
-        // TRAILER
-        $out = 'trailer' . "\n";
-        $out .= '<<';
-        $out .= ' /Size ' . ($this->objectNumber + 1);
-        $out .= ' /Root ' . $objid_catalog . ' 0 R';
-        $out .= ' /Info ' . $objid_info . ' 0 R';
-        $out .= ' /ID [ <' . $this->fileID . '> <' . $this->fileID . '> ]';
-        $out .= ' >>';
-        $this->append($out);
-        $this->append('startxref');
-        $this->append($o);
-        $this->append('%%EOF');
-        $this->state = self::FINAL;
     }
 
     /**
@@ -3876,72 +3926,6 @@ class PDF
     }
 
     /**
-     * Add transparency parameters to the current extgstate
-     * @param array $parameters parameters
-     * @return int|void the number of extgstates
-     */
-    protected function addExtGState($parameters)
-    {
-        // check if this ExtGState already exist
-        foreach ($this->extgstates as $i => $ext) {
-            if ($ext['parameters'] == $parameters) {
-                if ($this->inXObject) {
-                    // we are inside an XObject template
-                    $this->xObjects[$this->xObjectID]['extgstates'][$i] = $ext;
-                }
-                // return reference to existing ExtGState
-                return $i;
-            }
-        }
-        $n                    = (count($this->extgstates) + 1);
-        $this->extgstates[$n] = ['parameters' => $parameters];
-        if ($this->inXObject) {
-            // we are inside an XObject template
-            $this->xObjects[$this->xObjectID]['extgstates'][$n] = $this->extgstates[$n];
-        }
-        return $n;
-    }
-
-    /**
-     * Add an extgstate
-     * @param int $gs extgstate
-     */
-    protected function setExtGState($gs)
-    {
-        if ($this->state !== self::READY) {
-            // transparency is not allowed in PDF/A-1 mode
-            return;
-        }
-        $this->append(sprintf('/GS%d gs', $gs));
-    }
-
-    /**
-     * Put extgstates for object transparency
-     */
-    protected function _putextgstates()
-    {
-        foreach ($this->extgstates as $i => $ext) {
-            $this->extgstates[$i]['n'] = $this->appendObject();
-            $out                       = '<< /Type /ExtGState';
-            foreach ($ext['parameters'] as $k => $v) {
-                if (is_float($v)) {
-                    $v = sprintf('%F', $v);
-                }
-                elseif ($v === true) {
-                    $v = 'true';
-                }
-                elseif ($v === false) {
-                    $v = 'false';
-                }
-                $out .= ' /' . $k . ' ' . $v;
-            }
-            $out .= ' >>';
-            $out .= "\n" . 'endobj';
-            $this->append($out);
-        }
-    }
-
-    /**
      * Set overprint mode for stroking (OP) and non-stroking (op) painting operations.
      * (Check the "Entries in a Graphics State Parameter Dictionary" on PDF 32000-1:2008).
      * @param bool      $stroking    If true apply overprint for stroking operations.
@@ -3965,8 +3949,7 @@ class PDF
             $mode = 0;
         }
         $this->overprint = ['OP' => $stroking, 'op' => $nonstroking, 'OPM' => $mode];
-        $gs              = $this->addExtGState($this->overprint);
-        $this->setExtGState($gs);
+        $this->transparency($this->overprint);
     }
 
     /**
@@ -4035,13 +4018,13 @@ class PDF
     {
         if (strpos($colors, 'ALLSPOT') !== false) {
             // expand spot colors
-            $spot_colors = '';
-            foreach ($this->spot_colors as $spot_color_name => $v) {
-                $spot_colors .= ',' . $spot_color_name;
+            $spotColors = '';
+            foreach ($this->spotColors as $scName => $scValues) {
+                $spotColors .= ',' . $scName;
             }
-            if (!empty($spot_colors)) {
-                $spot_colors = substr($spot_colors, 1);
-                $colors      = str_replace('ALLSPOT', $spot_colors, $colors);
+            if (!empty($spotColors)) {
+                $spotColors = substr($spotColors, 1);
+                $colors     = str_replace('ALLSPOT', $spotColors, $colors);
             }
             else {
                 $colors = str_replace('ALLSPOT', 'NONE', $colors);
@@ -4153,7 +4136,7 @@ class PDF
                 default:
                 { // SPECIFIC SPOT COLOR NAME
                     $col_a = array(0, 0, 0, 0, 'None');
-                    $col_b = TCPDF_COLORS::getSpotColor($col, $this->spot_colors);
+                    $col_b = TCPDF_COLORS::getSpotColor($col, $this->spotColors);
                     if ($col_b === false) {
                         // in case of error defaults to the registration color
                         $col_b = array(100, 100, 100, 100, 'All');
@@ -4771,7 +4754,7 @@ class PDF
                 $this->appendObject();
                 $out = '<< /Type /ExtGState /SMask ' . ($this->objectNumber - 1) . ' 0 R /AIS false >>' . "\n" . 'endobj';
                 $this->append($out);
-                $this->extgstates[] = ['n' => $this->objectNumber, 'name' => 'TGS' . $id];
+                $this->transparencies[] = ['n' => $this->objectNumber, 'name' => 'TGS' . $id];
             }
         }
     }
@@ -5541,9 +5524,9 @@ class PDF
         $this->xObjects[$this->xObjectID]['images']         = [];
         $this->xObjects[$this->xObjectID]['fonts']          = [];
         $this->xObjects[$this->xObjectID]['annotations']    = [];
-        $this->xObjects[$this->xObjectID]['extgstates']     = [];
+        $this->xObjects[$this->xObjectID]['transparencies'] = [];
         $this->xObjects[$this->xObjectID]['gradients']      = [];
-        $this->xObjects[$this->xObjectID]['spot_colors']    = [];
+        $this->xObjects[$this->xObjectID]['spotColors']     = [];
         // set new environment
         $this->columnCount   = 1;
         $this->currentColumn = 0;
