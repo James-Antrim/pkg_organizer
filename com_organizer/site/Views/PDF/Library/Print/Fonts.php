@@ -327,9 +327,248 @@ trait Fonts
 
 
     /**
-     * Default monospace font.
+     * Imports a TrueType, Type1, or core font and makes it available.
+     * It is necessary to generate a font definition file first (read /fonts/utils/README.TXT).
+     * The definition file (and the font file itself when embedding) must be present either in the fonts directory. If it could not be found, the error "Could not include font definition file" is generated.
+     * @param string $family   Font family. The name can be chosen arbitrarily. If it is a standard family name, it will override the corresponding font.
+     * @param string $style    Font style. Possible values are (case insensitive):<ul><li>empty string: regular (default)</li><li>B: bold</li><li>I: italic</li><li>BI or IB: bold italic</li></ul>
+     * @param string $fontfile The font definition file. By default, the name is built from the family and style, in lower case with no spaces.
+     * @param mixed  $subset   if true embedd only a subset of the font (stores only the information related to the used characters); if false embedd full font; if 'default' uses the default value set using setFontSubsetting(). This option is valid only for TrueTypeUnicode fonts. If you want to enable users to change the document, set this parameter to false. If you subset the font, the person who receives your PDF would need to have your same font in order to make changes to your PDF. The file size of the PDF would also be smaller because you are embedding only part of a font.
+     * @return array|false array containing the font data, or false in case of error.
+     * @see   font(), setFontSubsetting()
      */
-    protected $default_monospaced_font = 'courier';
+    public function AddFont(string $family, string $style = '', $fontfile = '', $subset = 'default')
+    {
+        if ($subset === 'default') {
+            $subset = $this->fontSubsetting;
+        }
+
+        $family = $family ?: $this->fontFamily;
+
+        // Move implicit styles to $style
+        if (str_ends_with($family, strtolower(self::ITALIC))) {
+            $style  .= self::ITALIC;
+            $family = substr($family, 0, -1);
+        }
+
+        if (str_ends_with($family, strtolower(self::BOLD))) {
+            $style  .= self::BOLD;
+            $family = substr($family, 0, -1);
+        }
+
+        $family = strtolower($family);
+        if ($family === 'symbol' or $family === 'zapfdingbats') {
+            $style = '';
+        }
+
+        $ucStyle = strtoupper($style);
+        $style   = '';
+
+        $this->underline   = str_contains($ucStyle, self::UNDERLINE);
+        $this->lineThrough = str_contains($ucStyle, self::LINE_THROUGH);
+        $this->overline    = str_contains($ucStyle, self::OVERLINE);
+
+        if (str_contains($ucStyle, self::BOLD)) {
+            $style .= 'B';
+        }
+        if (str_contains($ucStyle, self::ITALIC)) {
+            $style .= 'I';
+        }
+
+        $bistyle   = $style;
+        $fontKey   = $family . $style;
+        $fontStyle = $style . ($this->underline ? 'U' : '') . ($this->lineThrough ? 'D' : '') . ($this->overline ? 'O' : '');
+        $fontdata  = ['fontKey' => $fontKey, 'family' => $family, 'style' => $fontStyle];
+        // check if the font has been already added
+        $fb = $this->fontBuffer($fontKey);
+        if ($fb !== false) {
+            if ($this->inXObject) {
+                // we are inside an XObject template
+                $this->xObjects[$this->xObjectID]['fonts'][$fontKey] = $fb['i'];
+            }
+            return $fontdata;
+        }
+        // get specified font directory (if any)
+        $fontdir = false;
+        if (!empty($fontfile)) {
+            $fontdir = dirname($fontfile);
+            if (empty($fontdir) or ($fontdir == '.')) {
+                $fontdir = '';
+            }
+            else {
+                $fontdir .= '/';
+            }
+        }
+        // true when the font style variation is missing
+        $missing_style = false;
+        // search and include font file
+        if (empty($fontfile) or !@file_exists($fontfile)) {
+            // build a standard filenames for specified font
+            $tmp_fontfile = str_replace(' ', '', $family) . strtolower($style) . '.php';
+            $fontfile     = self::FONT_PATH . $tmp_fontfile;
+        }
+        // include font file
+        if (!empty($fontfile) and (@file_exists($fontfile))) {
+            $type         = null;
+            $name         = null;
+            $desc         = null;
+            $up           = -null;
+            $ut           = null;
+            $cw           = null;
+            $cbbox        = null;
+            $dw           = null;
+            $enc          = null;
+            $cidinfo      = null;
+            $file         = null;
+            $ctg          = null;
+            $diff         = null;
+            $originalsize = null;
+            $size1        = null;
+            $size2        = null;
+            include($fontfile);
+        }
+        else {
+            $this->Error('Could not include font definition file: ' . $family . '');
+        }
+        // check font parameters
+        if ((!isset($type)) or (!isset($cw))) {
+            $this->Error('The font definition file has a bad format: ' . $fontfile . '');
+        }
+        // SET default parameters
+        if (!isset($file) or empty($file)) {
+            $file = '';
+        }
+        if (!isset($enc) or empty($enc)) {
+            $enc = '';
+        }
+        if (!isset($cidinfo) or empty($cidinfo)) {
+            $cidinfo            = ['Registry' => 'Adobe', 'Ordering' => 'Identity', 'Supplement' => 0];
+            $cidinfo['uni2cid'] = [];
+        }
+        if (!isset($ctg) or empty($ctg)) {
+            $ctg = '';
+        }
+        if (!isset($desc) or empty($desc)) {
+            $desc = [];
+        }
+        if (!isset($up) or empty($up)) {
+            $up = -100;
+        }
+        if (!isset($ut) or empty($ut)) {
+            $ut = 50;
+        }
+        if (!isset($cw) or empty($cw)) {
+            $cw = [];
+        }
+        if (!isset($dw) or empty($dw)) {
+            // set default width
+            if (isset($desc['MissingWidth']) and ($desc['MissingWidth'] > 0)) {
+                $dw = $desc['MissingWidth'];
+            }
+            elseif (isset($cw[32])) {
+                $dw = $cw[32];
+            }
+            else {
+                $dw = 600;
+            }
+        }
+        ++$this->fontCount;
+        if ($type == 'core') {
+            $name   = self::CORE_FONTS[$fontKey];
+            $subset = false;
+        }
+        elseif (($type == 'TrueType') or ($type == 'Type1')) {
+            $subset = false;
+        }
+        elseif ($type == 'TrueTypeUnicode') {
+            $enc = 'Identity-H';
+        }
+        else {
+            $this->Error('Unknow font type: ' . $type . '');
+        }
+        // set name if unset
+        if (!isset($name) or empty($name)) {
+            $name = $fontKey;
+        }
+        // create artificial font style variations if missing (only works with non-embedded fonts)
+        if (($type != 'core') and $missing_style) {
+            // style variations
+            $styles = ['' => '', 'B' => ',Bold', 'I' => ',Italic', 'BI' => ',BoldItalic'];
+            $name   .= $styles[$bistyle];
+            // artificial bold
+            if (strpos($bistyle, 'B') !== false) {
+                if (isset($desc['StemV'])) {
+                    // from normal to bold
+                    $desc['StemV'] = round($desc['StemV'] * 1.75);
+                }
+                else {
+                    // bold
+                    $desc['StemV'] = 123;
+                }
+            }
+            // artificial italic
+            if (strpos($bistyle, 'I') !== false) {
+                if (isset($desc['ItalicAngle'])) {
+                    $desc['ItalicAngle'] -= 11;
+                }
+                else {
+                    $desc['ItalicAngle'] = -11;
+                }
+                if (isset($desc['Flags'])) {
+                    $desc['Flags'] |= 64; //bit 7
+                }
+                else {
+                    $desc['Flags'] = 64;
+                }
+            }
+        }
+        // check if the array of characters bounding boxes is defined
+        if (!isset($cbbox)) {
+            $cbbox = [];
+        }
+
+        $subsetCharacters = array_fill(0, 255, true);
+        $this->fontBuffer($fontKey, ['fontKey' => $fontKey, 'i' => $this->fontCount, 'type' => $type, 'name' => $name, 'desc' => $desc, 'up' => $up, 'ut' => $ut, 'cw' => $cw, 'cbbox' => $cbbox, 'dw' => $dw, 'enc' => $enc, 'cidinfo' => $cidinfo, 'file' => $file, 'ctg' => $ctg, 'subset' => $subset, 'subsetCharacters' => $subsetCharacters]);
+        if ($this->inXObject) {
+            // we are inside an XObject template
+            $this->xObjects[$this->xObjectID]['fonts'][$fontKey] = $this->fontCount;
+        }
+        if (isset($diff) and (!empty($diff))) {
+            //Search existing encodings
+            $d  = 0;
+            $nb = count($this->encodingDeltas);
+            for ($i = 1; $i <= $nb; ++$i) {
+                if ($this->encodingDeltas[$i] == $diff) {
+                    $d = $i;
+                    break;
+                }
+            }
+            if ($d == 0) {
+                $d                        = $nb + 1;
+                $this->encodingDeltas[$d] = $diff;
+            }
+            $this->fontSubBuffer($fontKey, 'diff', $d);
+        }
+        if (!empty($file)) {
+            if (!isset($this->fontFiles[$file])) {
+                if ((strcasecmp($type, 'TrueType') == 0) or (strcasecmp($type, 'TrueTypeUnicode') == 0)) {
+                    $this->fontFiles[$file] = ['length1' => $originalsize, 'fontdir' => $fontdir, 'subset' => $subset, 'fontKeys' => [$fontKey]];
+                }
+                elseif ($type != 'core') {
+                    $this->fontFiles[$file] = ['length1' => $size1, 'length2' => $size2, 'fontdir' => $fontdir, 'subset' => $subset, 'fontKeys' => [$fontKey]];
+                }
+            }
+            else {
+                // update fontKeys that are sharing this font file
+                $this->fontFiles[$file]['subset'] = ($this->fontFiles[$file]['subset'] and $subset);
+                if (!in_array($fontKey, $this->fontFiles[$file]['fontKeys'])) {
+                    $this->fontFiles[$file]['fontKeys'][] = $fontKey;
+                }
+            }
+        }
+        return $fontdata;
+    }
+
 
     /**
      * Returns a subset of the TrueType font data without the unused glyphs.
@@ -659,7 +898,7 @@ trait Fonts
             $new_sga = [];
             foreach ($sga as $key => $val) {
                 if (isset($indexToLoc[$key])) {
-                    $offset           = ($table['glyf']['offset'] + $indexToLoc[$key]);
+                    $offset           = ($table['glyph']['offset'] + $indexToLoc[$key]);
                     $numberOfContours = $this->signedShort($font, $offset);
                     $offset           += 2;
                     if ($numberOfContours < 0) { // composite glyph
@@ -697,15 +936,15 @@ trait Fonts
         }
         // sort glyphs by key (and remove duplicates)
         ksort($subsetglyphs);
-        // build new glyf and loca tables
-        $glyf        = '';
+        // build new glyph and loca tables
+        $glyph       = '';
         $loca        = '';
         $offset      = 0;
-        $glyf_offset = $table['glyf']['offset'];
+        $glyf_offset = $table['glyph']['offset'];
         for ($i = 0; $i < $tot_num_glyphs; ++$i) {
             if (isset($subsetglyphs[$i])) {
                 $length = ($indexToLoc[($i + 1)] - $indexToLoc[$i]);
-                $glyf   .= substr($font, ($glyf_offset + $indexToLoc[$i]), $length);
+                $glyph  .= substr($font, ($glyf_offset + $indexToLoc[$i]), $length);
             }
             else {
                 $length = 0;
@@ -757,17 +996,17 @@ trait Fonts
         }
         $table['loca']['checkSum'] = self::_getTTFtableChecksum($table['loca']['data'], $table['loca']['length'] + $numPad);
         // add glyf
-        $table['glyf']           = [];
-        $table['glyf']['data']   = $glyf;
-        $table['glyf']['length'] = strlen($glyf);
-        $table['glyf']['offset'] = $offset;
-        $offset                  += $table['glyf']['length'];
-        $numPad                  = ($offset + 3 & ~3) - $offset;
+        $table['glyph']           = [];
+        $table['glyph']['data']   = $glyph;
+        $table['glyph']['length'] = strlen($glyph);
+        $table['glyph']['offset'] = $offset;
+        $offset                   += $table['glyph']['length'];
+        $numPad                   = ($offset + 3 & ~3) - $offset;
         if ($numPad > 0) {
-            $table['glyf']['data'] .= str_repeat("\x0", $numPad);
-            $offset                += $numPad;
+            $table['glyph']['data'] .= str_repeat("\x0", $numPad);
+            $offset                 += $numPad;
         }
-        $table['glyf']['checkSum'] = self::_getTTFtableChecksum($table['glyf']['data'], $table['glyf']['length'] + $numPad);
+        $table['glyph']['checkSum'] = self::_getTTFtableChecksum($table['glyph']['data'], $table['glyph']['length'] + $numPad);
         // rebuild font
         $font          = '';
         $font          .= pack('N', 0x10000); // sfnt version
@@ -793,581 +1032,74 @@ trait Fonts
         $checkSumAdjustment = 0xB1B0AFBA - self::_getTTFtableChecksum($font, strlen($font));
         $font               = substr($font, 0, $table['head']['offset'] + $offset + 8) . pack('N', $checkSumAdjustment) . substr($font, $table['head']['offset'] + $offset + 12);
         return $font;
-    }
-
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////UNPROCESSED
-
-
-    /**
-     * Return fonts path
-     * @return string
-     * @public static
-     */
-    public static function _getfontpath()
-    {
-        if (!defined('K_PATH_FONTS') and is_dir($fdir = realpath(dirname(__FILE__) . '/../fonts'))) {
-            if (substr($fdir, -1) != '/') {
-                $fdir .= '/';
-            }
-            define('K_PATH_FONTS', $fdir);
-        }
-        return defined('K_PATH_FONTS') ? K_PATH_FONTS : '';
-    }
-
-    /**
-     * Returns a subset of the TrueType font data without the unused glyphs.
-     * @param string $font        TrueType font data.
-     * @param array  $subsetchars Array of used characters (the glyphs to keep).
-     * @return string A subset of TrueType font data without the unused glyphs.
-     * @author Nicola Asuni
-     * @since  5.2.000 (2010-06-02)
-     * @public static
-     */
-    public static function _getTrueTypeFontSubset($font, $subsetchars)
-    {
-        ksort($subsetchars);
-        $offset = 0; // offset position of the font data
-        if (TCPDF_STATIC::_getULONG($font, $offset) != 0x10000) {
-            // sfnt version must be 0x00010000 for TrueType version 1.0.
-            return $font;
-        }
-        $c      = 0;
-        $offset += 4;
-        // get number of tables
-        $numTables = TCPDF_STATIC::_getUSHORT($font, $offset);
-        $offset    += 2;
-        // skip searchRange, entrySelector and rangeShift
-        $offset += 6;
-        // tables array
-        $table = [];
-        // for each table
-        for ($i = 0; $i < $numTables; ++$i) {
-            // get table info
-            $tag                     = substr($font, $offset, 4);
-            $offset                  += 4;
-            $table[$tag]             = [];
-            $table[$tag]['checkSum'] = TCPDF_STATIC::_getULONG($font, $offset);
-            $offset                  += 4;
-            $table[$tag]['offset']   = TCPDF_STATIC::_getULONG($font, $offset);
-            $offset                  += 4;
-            $table[$tag]['length']   = TCPDF_STATIC::_getULONG($font, $offset);
-            $offset                  += 4;
-        }
-        // check magicNumber
-        $offset = $table['head']['offset'] + 12;
-        if (TCPDF_STATIC::_getULONG($font, $offset) != 0x5F0F3CF5) {
-            // magicNumber must be 0x5F0F3CF5
-            return $font;
-        }
-        $offset += 4;
-        // get offset mode (indexToLocFormat : 0 = short, 1 = long)
-        $offset       = $table['head']['offset'] + 50;
-        $short_offset = (TCPDF_STATIC::_getSHORT($font, $offset) == 0);
-        $offset       += 2;
-        // get the offsets to the locations of the glyphs in the font, relative to the beginning of the glyphData table
-        $indexToLoc = [];
-        $offset     = $table['loca']['offset'];
-        if ($short_offset) {
-            // short version
-            $tot_num_glyphs = floor($table['loca']['length'] / 2); // numGlyphs + 1
-            for ($i = 0; $i < $tot_num_glyphs; ++$i) {
-                $indexToLoc[$i] = TCPDF_STATIC::_getUSHORT($font, $offset) * 2;
-                $offset         += 2;
-            }
-        }
-        else {
-            // long version
-            $tot_num_glyphs = ($table['loca']['length'] / 4); // numGlyphs + 1
-            for ($i = 0; $i < $tot_num_glyphs; ++$i) {
-                $indexToLoc[$i] = TCPDF_STATIC::_getULONG($font, $offset);
-                $offset         += 4;
-            }
-        }
-        // get glyphs indexes of chars from cmap table
-        $subsetglyphs      = []; // glyph IDs on key
-        $subsetglyphs[0]   = true; // character codes that do not correspond to any glyph in the font should be mapped to glyph index 0
-        $offset            = $table['cmap']['offset'] + 2;
-        $numEncodingTables = TCPDF_STATIC::_getUSHORT($font, $offset);
-        $offset            += 2;
-        $encodingTables    = [];
-        for ($i = 0; $i < $numEncodingTables; ++$i) {
-            $encodingTables[$i]['platformID'] = TCPDF_STATIC::_getUSHORT($font, $offset);
-            $offset                           += 2;
-            $encodingTables[$i]['encodingID'] = TCPDF_STATIC::_getUSHORT($font, $offset);
-            $offset                           += 2;
-            $encodingTables[$i]['offset']     = TCPDF_STATIC::_getULONG($font, $offset);
-            $offset                           += 4;
-        }
-        foreach ($encodingTables as $enctable) {
-            // get all platforms and encodings
-            $offset = $table['cmap']['offset'] + $enctable['offset'];
-            $format = TCPDF_STATIC::_getUSHORT($font, $offset);
-            $offset += 2;
-            switch ($format) {
-                case 0:
-                { // Format 0: Byte encoding table
-                    $offset += 4; // skip length and version/language
-                    for ($c = 0; $c < 256; ++$c) {
-                        if (isset($subsetchars[$c])) {
-                            $g                = TCPDF_STATIC::_getBYTE($font, $offset);
-                            $subsetglyphs[$g] = true;
-                        }
-                        ++$offset;
-                    }
-                    break;
-                }
-                case 2:
-                { // Format 2: High-byte mapping through table
-                    $offset        += 4; // skip length and version/language
-                    $numSubHeaders = 0;
-                    for ($i = 0; $i < 256; ++$i) {
-                        // Array that maps high bytes to subHeaders: value is subHeader index * 8.
-                        $subHeaderKeys[$i] = (TCPDF_STATIC::_getUSHORT($font, $offset) / 8);
-                        $offset            += 2;
-                        if ($numSubHeaders < $subHeaderKeys[$i]) {
-                            $numSubHeaders = $subHeaderKeys[$i];
-                        }
-                    }
-                    // the number of subHeaders is equal to the max of subHeaderKeys + 1
-                    ++$numSubHeaders;
-                    // read subHeader structures
-                    $subHeaders         = [];
-                    $numGlyphIndexArray = 0;
-                    for ($k = 0; $k < $numSubHeaders; ++$k) {
-                        $subHeaders[$k]['firstCode']     = TCPDF_STATIC::_getUSHORT($font, $offset);
-                        $offset                          += 2;
-                        $subHeaders[$k]['entryCount']    = TCPDF_STATIC::_getUSHORT($font, $offset);
-                        $offset                          += 2;
-                        $subHeaders[$k]['idDelta']       = TCPDF_STATIC::_getUSHORT($font, $offset);
-                        $offset                          += 2;
-                        $subHeaders[$k]['idRangeOffset'] = TCPDF_STATIC::_getUSHORT($font, $offset);
-                        $offset                          += 2;
-                        $subHeaders[$k]['idRangeOffset'] -= (2 + (($numSubHeaders - $k - 1) * 8));
-                        $subHeaders[$k]['idRangeOffset'] /= 2;
-                        $numGlyphIndexArray              += $subHeaders[$k]['entryCount'];
-                    }
-                    for ($k = 0; $k < $numGlyphIndexArray; ++$k) {
-                        $glyphIndexArray[$k] = TCPDF_STATIC::_getUSHORT($font, $offset);
-                        $offset              += 2;
-                    }
-                    for ($i = 0; $i < 256; ++$i) {
-                        $k = $subHeaderKeys[$i];
-                        if ($k == 0) {
-                            // one byte code
-                            $c = $i;
-                            if (isset($subsetchars[$c])) {
-                                $g                = $glyphIndexArray[0];
-                                $subsetglyphs[$g] = true;
-                            }
-                        }
-                        else {
-                            // two bytes code
-                            $start_byte = $subHeaders[$k]['firstCode'];
-                            $end_byte   = $start_byte + $subHeaders[$k]['entryCount'];
-                            for ($j = $start_byte; $j < $end_byte; ++$j) {
-                                // combine high and low bytes
-                                $c = (($i << 8) + $j);
-                                if (isset($subsetchars[$c])) {
-                                    $idRangeOffset = ($subHeaders[$k]['idRangeOffset'] + $j - $subHeaders[$k]['firstCode']);
-                                    $g             = ($glyphIndexArray[$idRangeOffset] + $subHeaders[$k]['idDelta']) % 65536;
-                                    if ($g < 0) {
-                                        $g = 0;
-                                    }
-                                    $subsetglyphs[$g] = true;
-                                }
-                            }
-                        }
-                    }
-                    break;
-                }
-                case 4:
-                { // Format 4: Segment mapping to delta values
-                    $length   = TCPDF_STATIC::_getUSHORT($font, $offset);
-                    $offset   += 2;
-                    $offset   += 2; // skip version/language
-                    $segCount = floor(TCPDF_STATIC::_getUSHORT($font, $offset) / 2);
-                    $offset   += 2;
-                    $offset   += 6; // skip searchRange, entrySelector, rangeShift
-                    $endCount = []; // array of end character codes for each segment
-                    for ($k = 0; $k < $segCount; ++$k) {
-                        $endCount[$k] = TCPDF_STATIC::_getUSHORT($font, $offset);
-                        $offset       += 2;
-                    }
-                    $offset     += 2; // skip reservedPad
-                    $startCount = []; // array of start character codes for each segment
-                    for ($k = 0; $k < $segCount; ++$k) {
-                        $startCount[$k] = TCPDF_STATIC::_getUSHORT($font, $offset);
-                        $offset         += 2;
-                    }
-                    $idDelta = []; // delta for all character codes in segment
-                    for ($k = 0; $k < $segCount; ++$k) {
-                        $idDelta[$k] = TCPDF_STATIC::_getUSHORT($font, $offset);
-                        $offset      += 2;
-                    }
-                    $idRangeOffset = []; // Offsets into glyphIdArray or 0
-                    for ($k = 0; $k < $segCount; ++$k) {
-                        $idRangeOffset[$k] = TCPDF_STATIC::_getUSHORT($font, $offset);
-                        $offset            += 2;
-                    }
-                    $gidlen       = (floor($length / 2) - 8 - (4 * $segCount));
-                    $glyphIdArray = []; // glyph index array
-                    for ($k = 0; $k < $gidlen; ++$k) {
-                        $glyphIdArray[$k] = TCPDF_STATIC::_getUSHORT($font, $offset);
-                        $offset           += 2;
-                    }
-                    for ($k = 0; $k < $segCount; ++$k) {
-                        for ($c = $startCount[$k]; $c <= $endCount[$k]; ++$c) {
-                            if (isset($subsetchars[$c])) {
-                                if ($idRangeOffset[$k] == 0) {
-                                    $g = ($idDelta[$k] + $c) % 65536;
-                                }
-                                else {
-                                    $gid = (floor($idRangeOffset[$k] / 2) + ($c - $startCount[$k]) - ($segCount - $k));
-                                    $g   = ($glyphIdArray[$gid] + $idDelta[$k]) % 65536;
-                                }
-                                if ($g < 0) {
-                                    $g = 0;
-                                }
-                                $subsetglyphs[$g] = true;
-                            }
-                        }
-                    }
-                    break;
-                }
-                case 6:
-                { // Format 6: Trimmed table mapping
-                    $offset     += 4; // skip length and version/language
-                    $firstCode  = TCPDF_STATIC::_getUSHORT($font, $offset);
-                    $offset     += 2;
-                    $entryCount = TCPDF_STATIC::_getUSHORT($font, $offset);
-                    $offset     += 2;
-                    for ($k = 0; $k < $entryCount; ++$k) {
-                        $c = ($k + $firstCode);
-                        if (isset($subsetchars[$c])) {
-                            $g                = TCPDF_STATIC::_getUSHORT($font, $offset);
-                            $subsetglyphs[$g] = true;
-                        }
-                        $offset += 2;
-                    }
-                    break;
-                }
-                case 8:
-                { // Format 8: Mixed 16-bit and 32-bit coverage
-                    $offset += 10; // skip reserved, length and version/language
-                    for ($k = 0; $k < 8192; ++$k) {
-                        $is32[$k] = TCPDF_STATIC::_getBYTE($font, $offset);
-                        ++$offset;
-                    }
-                    $nGroups = TCPDF_STATIC::_getULONG($font, $offset);
-                    $offset  += 4;
-                    for ($i = 0; $i < $nGroups; ++$i) {
-                        $startCharCode = TCPDF_STATIC::_getULONG($font, $offset);
-                        $offset        += 4;
-                        $endCharCode   = TCPDF_STATIC::_getULONG($font, $offset);
-                        $offset        += 4;
-                        $startGlyphID  = TCPDF_STATIC::_getULONG($font, $offset);
-                        $offset        += 4;
-                        for ($k = $startCharCode; $k <= $endCharCode; ++$k) {
-                            $is32idx = floor($c / 8);
-                            if ((isset($is32[$is32idx])) and (($is32[$is32idx] & (1 << (7 - ($c % 8)))) == 0)) {
-                                $c = $k;
-                            }
-                            else {
-                                // 32 bit format
-                                // convert to decimal (http://www.unicode.org/faq//utf_bom.html#utf16-4)
-                                //LEAD_OFFSET = (0xD800 - (0x10000 >> 10)) = 55232
-                                //SURROGATE_OFFSET = (0x10000 - (0xD800 << 10) - 0xDC00) = -56613888
-                                $c = ((55232 + ($k >> 10)) << 10) + (0xDC00 + ($k & 0x3FF)) - 56613888;
-                            }
-                            if (isset($subsetchars[$c])) {
-                                $subsetglyphs[$startGlyphID] = true;
-                            }
-                            ++$startGlyphID;
-                        }
-                    }
-                    break;
-                }
-                case 10:
-                { // Format 10: Trimmed array
-                    $offset        += 10; // skip reserved, length and version/language
-                    $startCharCode = TCPDF_STATIC::_getULONG($font, $offset);
-                    $offset        += 4;
-                    $numChars      = TCPDF_STATIC::_getULONG($font, $offset);
-                    $offset        += 4;
-                    for ($k = 0; $k < $numChars; ++$k) {
-                        $c = ($k + $startCharCode);
-                        if (isset($subsetchars[$c])) {
-                            $g                = TCPDF_STATIC::_getUSHORT($font, $offset);
-                            $subsetglyphs[$g] = true;
-                        }
-                        $offset += 2;
-                    }
-                    break;
-                }
-                case 12:
-                { // Format 12: Segmented coverage
-                    $offset  += 10; // skip length and version/language
-                    $nGroups = TCPDF_STATIC::_getULONG($font, $offset);
-                    $offset  += 4;
-                    for ($k = 0; $k < $nGroups; ++$k) {
-                        $startCharCode  = TCPDF_STATIC::_getULONG($font, $offset);
-                        $offset         += 4;
-                        $endCharCode    = TCPDF_STATIC::_getULONG($font, $offset);
-                        $offset         += 4;
-                        $startGlyphCode = TCPDF_STATIC::_getULONG($font, $offset);
-                        $offset         += 4;
-                        for ($c = $startCharCode; $c <= $endCharCode; ++$c) {
-                            if (isset($subsetchars[$c])) {
-                                $subsetglyphs[$startGlyphCode] = true;
-                            }
-                            ++$startGlyphCode;
-                        }
-                    }
-                    break;
-                }
-                case 13:
-                { // Format 13: Many-to-one range mappings
-                    // to be implemented ...
-                    break;
-                }
-                case 14:
-                { // Format 14: Unicode Variation Sequences
-                    // to be implemented ...
-                    break;
-                }
-            }
-        }
-        // include all parts of composite glyphs
-        $new_sga = $subsetglyphs;
-        while (!empty($new_sga)) {
-            $sga     = $new_sga;
-            $new_sga = [];
-            foreach ($sga as $key => $val) {
-                if (isset($indexToLoc[$key])) {
-                    $offset           = ($table['glyf']['offset'] + $indexToLoc[$key]);
-                    $numberOfContours = TCPDF_STATIC::_getSHORT($font, $offset);
-                    $offset           += 2;
-                    if ($numberOfContours < 0) { // composite glyph
-                        $offset += 8; // skip xMin, yMin, xMax, yMax
-                        do {
-                            $flags      = TCPDF_STATIC::_getUSHORT($font, $offset);
-                            $offset     += 2;
-                            $glyphIndex = TCPDF_STATIC::_getUSHORT($font, $offset);
-                            $offset     += 2;
-                            if (!isset($subsetglyphs[$glyphIndex])) {
-                                // add missing glyphs
-                                $new_sga[$glyphIndex] = true;
-                            }
-                            // skip some bytes by case
-                            if ($flags & 1) {
-                                $offset += 4;
-                            }
-                            else {
-                                $offset += 2;
-                            }
-                            if ($flags & 8) {
-                                $offset += 2;
-                            }
-                            elseif ($flags & 64) {
-                                $offset += 4;
-                            }
-                            elseif ($flags & 128) {
-                                $offset += 8;
-                            }
-                        } while ($flags & 32);
-                    }
-                }
-            }
-            $subsetglyphs += $new_sga;
-        }
-        // sort glyphs by key (and remove duplicates)
-        ksort($subsetglyphs);
-        // build new glyf and loca tables
-        $glyf        = '';
-        $loca        = '';
-        $offset      = 0;
-        $glyf_offset = $table['glyf']['offset'];
-        for ($i = 0; $i < $tot_num_glyphs; ++$i) {
-            if (isset($subsetglyphs[$i])) {
-                $length = ($indexToLoc[($i + 1)] - $indexToLoc[$i]);
-                $glyf   .= substr($font, ($glyf_offset + $indexToLoc[$i]), $length);
-            }
-            else {
-                $length = 0;
-            }
-            if ($short_offset) {
-                $loca .= pack('n', floor($offset / 2));
-            }
-            else {
-                $loca .= pack('N', $offset);
-            }
-            $offset += $length;
-        }
-        // array of table names to preserve (loca and glyf tables will be added later)
-        // the cmap table is not needed and shall not be present, since the mapping from character codes to glyph descriptions is provided separately
-        $table_names = array('head', 'hhea', 'hmtx', 'maxp', 'cvt ', 'fpgm', 'prep'); // minimum required table names
-        // get the tables to preserve
-        $offset = 12;
-        foreach ($table as $tag => $val) {
-            if (in_array($tag, $table_names)) {
-                $table[$tag]['data'] = substr($font, $table[$tag]['offset'], $table[$tag]['length']);
-                if ($tag == 'head') {
-                    // set the checkSumAdjustment to 0
-                    $table[$tag]['data'] = substr($table[$tag]['data'], 0, 8) . "\x0\x0\x0\x0" . substr($table[$tag]['data'], 12);
-                }
-                $table[$tag]['offset'] = $offset;
-                $offset                += $table[$tag]['length'];
-                $numPad                = ($offset + 3 & ~3) - $offset;
-                if ($numPad > 0) {
-                    $table[$tag]['data'] .= str_repeat("\x0", $numPad);
-                    $offset              += $numPad;
-                }
-                // check sum is not changed (so keep the following line commented)
-                //$table[$tag]['checkSum'] = self::_getTTFtableChecksum($table[$tag]['data'], $table[$tag]['length'] + $numPad);
-            }
-            else {
-                unset($table[$tag]);
-            }
-        }
-        // add loca
-        $table['loca']           = [];
-        $table['loca']['data']   = $loca;
-        $table['loca']['length'] = strlen($loca);
-        $table['loca']['offset'] = $offset;
-        $offset                  += $table['loca']['length'];
-        $numPad                  = ($offset + 3 & ~3) - $offset;
-        if ($numPad > 0) {
-            $table['loca']['data'] .= str_repeat("\x0", $numPad);
-            $offset                += $numPad;
-        }
-        $table['loca']['checkSum'] = self::_getTTFtableChecksum($table['loca']['data'], $table['loca']['length'] + $numPad);
-        // add glyf
-        $table['glyf']           = [];
-        $table['glyf']['data']   = $glyf;
-        $table['glyf']['length'] = strlen($glyf);
-        $table['glyf']['offset'] = $offset;
-        $offset                  += $table['glyf']['length'];
-        $numPad                  = ($offset + 3 & ~3) - $offset;
-        if ($numPad > 0) {
-            $table['glyf']['data'] .= str_repeat("\x0", $numPad);
-            $offset                += $numPad;
-        }
-        $table['glyf']['checkSum'] = self::_getTTFtableChecksum($table['glyf']['data'], $table['glyf']['length'] + $numPad);
-        // rebuild font
-        $font          = '';
-        $font          .= pack('N', 0x10000); // sfnt version
-        $numTables     = count($table);
-        $font          .= pack('n', $numTables); // numTables
-        $entrySelector = floor(log($numTables, 2));
-        $searchRange   = pow(2, $entrySelector) * 16;
-        $rangeShift    = ($numTables * 16) - $searchRange;
-        $font          .= pack('n', $searchRange); // searchRange
-        $font          .= pack('n', $entrySelector); // entrySelector
-        $font          .= pack('n', $rangeShift); // rangeShift
-        $offset        = ($numTables * 16);
-        foreach ($table as $tag => $data) {
-            $font .= $tag; // tag
-            $font .= pack('N', $data['checkSum']); // checkSum
-            $font .= pack('N', ($data['offset'] + $offset)); // offset
-            $font .= pack('N', $data['length']); // length
-        }
-        foreach ($table as $data) {
-            $font .= $data['data'];
-        }
-        // set checkSumAdjustment on head table
-        $checkSumAdjustment = 0xB1B0AFBA - self::_getTTFtableChecksum($font, strlen($font));
-        $font               = substr($font, 0, $table['head']['offset'] + $offset + 8) . pack('N', $checkSumAdjustment) . substr($font, $table['head']['offset'] + $offset + 12);
-        return $font;
-    }
-
-    /**
-     * Returs the checksum of a TTF table.
-     * @param string $table  table to check
-     * @param int    $length length of table in bytes
-     * @return int checksum
-     * @author Nicola Asuni
-     */
-    public static function _getTTFtableChecksum($table, $length)
-    {
-        $sum    = 0;
-        $tlen   = ($length / 4);
-        $offset = 0;
-        for ($i = 0; $i < $tlen; ++$i) {
-            $v      = unpack('Ni', substr($table, $offset, 4));
-            $sum    += $v['i'];
-            $offset += 4;
-        }
-        $sum = unpack('Ni', pack('N', $sum));
-        return $sum['i'];
     }
 
     /**
      * Output fonts.
      * @author Nicola Asuni
      */
-    protected function _putfonts(): void
+    protected function appendFonts(): void
     {
-        $nf = $this->objectNumber;
         foreach ($this->encodingDeltas as $diff) {
-            //Encodings
             $this->appendObject();
-            $this->append('<< /Type /Encoding /BaseEncoding /WinAnsiEncoding /Differences [' . $diff . '] >>' . "\n" . 'endobj');
+            $this->append("<< /Type /Encoding /BaseEncoding /WinAnsiEncoding /Differences [$diff] >>\nendobj");
         }
-        foreach ($this->fontFiles as $file => $info) {
-            // search and get font file to embedd
-            $fontfile = self::FONT_PATH . $file;
-            if (!empty($fontfile)) {
-                $font       = file_get_contents($fontfile);
-                $compressed = (substr($file, -2) == '.z');
-                if ((!$compressed) and (isset($info['length2']))) {
-                    $header = (ord($font[0]) == 128);
-                    if ($header) {
-                        // strip first binary header
-                        $font = substr($font, 6);
-                    }
-                    if ($header and (ord($font[$info['length1']]) == 128)) {
-                        // strip second binary header
-                        $font = substr($font, 0, $info['length1']) . substr($font, ($info['length1'] + 6));
-                    }
+
+        foreach ($this->fontFiles as $file => $data) {
+            $font       = file_get_contents(self::FONT_PATH . $file);
+            $compressed = str_ends_with($file, '.z');
+            if (!$compressed and isset($data['length2'])) {
+                $header = ord($font[0]) === 128;
+                // Strip first binary header
+                if ($header) {
+                    $font = substr($font, 6);
                 }
-                elseif ($info['subset'] and ((!$compressed) or ($compressed and function_exists('gzcompress')))) {
-                    if ($compressed) {
-                        // uncompress font
-                        $font = gzuncompress($font);
-                    }
-                    // merge subset characters
-                    $subset = []; // used chars
-                    foreach ($info['fontKeys'] as $fontKey) {
-                        $fontinfo = $this->fontBuffer($fontKey);
-                        $subset   += $fontinfo['subsetCharacters'];
-                    }
-                    // rebuild a font subset
-                    $font = $this->trueTypeSubset($font, $subset);
-                    // calculate new font length
-                    $info['length1'] = strlen($font);
-                    if ($compressed) {
-                        // recompress font
-                        $font = gzcompress($font);
-                    }
+
+                // Strip second binary header
+                if ($header and ord($font[$data['length1']]) === 128) {
+                    $font = substr($font, 0, $data['length1']) . substr($font, ($data['length1'] + 6));
                 }
-                $this->appendObject();
-                $this->fontFiles[$file]['n'] = $this->objectNumber;
-                $stream                      = $font;
-                $out                         = '<< /Length ' . strlen($stream);
-                if ($compressed) {
-                    $out .= ' /Filter /FlateDecode';
-                }
-                $out .= ' /Length1 ' . $info['length1'];
-                if (isset($info['length2'])) {
-                    $out .= ' /Length2 ' . $info['length2'] . ' /Length3 0';
-                }
-                $out .= ' >>';
-                $out .= ' stream' . "\n" . $stream . "\n" . 'endstream';
-                $out .= "\n" . 'endobj';
-                $this->append($out);
             }
+            elseif ($data['subset']) {
+                if ($compressed) {
+                    $font = gzuncompress($font);
+                }
+
+                // Merge subset characters
+                $subset = [];
+                foreach ($data['fontKeys'] as $fontKey) {
+                    $fontBuffer = $this->fontBuffer($fontKey);
+                    $subset     += $fontBuffer['subsetCharacters'];
+                }
+
+                // Rebuild a font subset
+                $font = $this->trueTypeSubset($font, $subset);
+
+                // calculate new font length
+                $data['length1'] = strlen($font);
+                if ($compressed) {
+                    // recompress font
+                    $font = gzcompress($font);
+                }
+            }
+
+            $this->appendObject();
+            $this->fontFiles[$file]['n'] = $this->objectNumber;
+            $stream                      = $font;
+            $out                         = '<< /Length ' . strlen($stream);
+            if ($compressed) {
+                $out .= ' /Filter /FlateDecode';
+            }
+            $out .= ' /Length1 ' . $data['length1'];
+            if (isset($data['length2'])) {
+                $out .= ' /Length2 ' . $data['length2'] . ' /Length3 0';
+            }
+            $out .= ' >>';
+            $out .= ' stream' . "\n" . $stream . "\n" . 'endstream';
+            $out .= "\n" . 'endobj';
+            $this->append($out);
         }
+        $nf = $this->objectNumber;
         foreach ($this->fontKeys as $k) {
             //Font objects
             $font = $this->fontBuffer($k);
@@ -1451,6 +1183,53 @@ trait Fonts
                 $this->$mtd($font);
             }
         }
+    }
+
+
+    /**
+     * Default monospace font.
+     */
+    protected $default_monospaced_font = 'courier';
+
+
+///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////UNPROCESSED
+
+
+    /**
+     * Return fonts path
+     * @return string
+     * @public static
+     */
+    public static function _getfontpath()
+    {
+        if (!defined('K_PATH_FONTS') and is_dir($fdir = realpath(dirname(__FILE__) . '/../fonts'))) {
+            if (substr($fdir, -1) != '/') {
+                $fdir .= '/';
+            }
+            define('K_PATH_FONTS', $fdir);
+        }
+        return defined('K_PATH_FONTS') ? K_PATH_FONTS : '';
+    }
+
+    /**
+     * Returs the checksum of a TTF table.
+     * @param string $table  table to check
+     * @param int    $length length of table in bytes
+     * @return int checksum
+     * @author Nicola Asuni
+     */
+    public static function _getTTFtableChecksum($table, $length)
+    {
+        $sum    = 0;
+        $tlen   = ($length / 4);
+        $offset = 0;
+        for ($i = 0; $i < $tlen; ++$i) {
+            $v      = unpack('Ni', substr($table, $offset, 4));
+            $sum    += $v['i'];
+            $offset += 4;
+        }
+        $sum = unpack('Ni', pack('N', $sum));
+        return $sum['i'];
     }
 
     /**
@@ -2324,14 +2103,14 @@ trait Fonts
                 $ctg[0] = 0;
             }
             // get xHeight (height of x)
-            $offset             = ($table['glyf']['offset'] + $indexToLoc[$ctg[120]] + 4);
+            $offset             = ($table['glyph']['offset'] + $indexToLoc[$ctg[120]] + 4);
             $yMin               = TCPDF_STATIC::_getFWORD($font, $offset);
             $offset             += 4;
             $yMax               = TCPDF_STATIC::_getFWORD($font, $offset);
             $offset             += 2;
             $fmetric['XHeight'] = round(($yMax - $yMin) * $urk);
             // get CapHeight (height of H)
-            $offset               = ($table['glyf']['offset'] + $indexToLoc[$ctg[72]] + 4);
+            $offset               = ($table['glyph']['offset'] + $indexToLoc[$ctg[72]] + 4);
             $yMin                 = TCPDF_STATIC::_getFWORD($font, $offset);
             $offset               += 4;
             $yMax                 = TCPDF_STATIC::_getFWORD($font, $offset);
@@ -2357,7 +2136,7 @@ trait Fonts
                         $fmetric['cw'] .= ',' . $cid . '=>' . $cw[$ctg[$cid]];
                     }
                     if ($addcbbox and isset($indexToLoc[$ctg[$cid]])) {
-                        $offset           = ($table['glyf']['offset'] + $indexToLoc[$ctg[$cid]]);
+                        $offset           = ($table['glyph']['offset'] + $indexToLoc[$ctg[$cid]]);
                         $xMin             = round(TCPDF_STATIC::_getFWORD($font, $offset + 2) * $urk);
                         $yMin             = round(TCPDF_STATIC::_getFWORD($font, $offset + 4) * $urk);
                         $xMax             = round(TCPDF_STATIC::_getFWORD($font, $offset + 6) * $urk);
@@ -2473,269 +2252,6 @@ trait Fonts
         fclose($fp);
         // return TCPDF font name
         return $font_name;
-    }
-
-    /**
-     * Imports a TrueType, Type1, or core font and makes it available.
-     * It is necessary to generate a font definition file first (read /fonts/utils/README.TXT).
-     * The definition file (and the font file itself when embedding) must be present either in the fonts directory. If it could not be found, the error "Could not include font definition file" is generated.
-     * @param string $family   Font family. The name can be chosen arbitrarily. If it is a standard family name, it will override the corresponding font.
-     * @param string $style    Font style. Possible values are (case insensitive):<ul><li>empty string: regular (default)</li><li>B: bold</li><li>I: italic</li><li>BI or IB: bold italic</li></ul>
-     * @param string $fontfile The font definition file. By default, the name is built from the family and style, in lower case with no spaces.
-     * @param mixed  $subset   if true embedd only a subset of the font (stores only the information related to the used characters); if false embedd full font; if 'default' uses the default value set using setFontSubsetting(). This option is valid only for TrueTypeUnicode fonts. If you want to enable users to change the document, set this parameter to false. If you subset the font, the person who receives your PDF would need to have your same font in order to make changes to your PDF. The file size of the PDF would also be smaller because you are embedding only part of a font.
-     * @return array|false array containing the font data, or false in case of error.
-     * @see   font(), setFontSubsetting()
-     */
-    public function AddFont($family, $style = '', $fontfile = '', $subset = 'default')
-    {
-        if ($subset === 'default') {
-            $subset = $this->fontSubsetting;
-        }
-        if (empty($family)) {
-            if (!empty($this->fontFamily)) {
-                $family = $this->fontFamily;
-            }
-            else {
-                $this->Error('Empty font family');
-            }
-        }
-        // move embedded styles on $style
-        if (substr($family, -1) == 'I') {
-            $style  .= 'I';
-            $family = substr($family, 0, -1);
-        }
-        if (substr($family, -1) == 'B') {
-            $style  .= 'B';
-            $family = substr($family, 0, -1);
-        }
-        // normalize family name
-        $family = strtolower($family);
-        if (($family == 'symbol') or ($family == 'zapfdingbats')) {
-            $style = '';
-        }
-        $tempstyle = strtoupper($style === null ? '' : $style);
-        $style     = '';
-        // underline
-        if (strpos($tempstyle, 'U') !== false) {
-            $this->underline = true;
-        }
-        else {
-            $this->underline = false;
-        }
-        // line-through (deleted)
-        if (strpos($tempstyle, 'D') !== false) {
-            $this->lineThrough = true;
-        }
-        else {
-            $this->lineThrough = false;
-        }
-        // overline
-        if (strpos($tempstyle, 'O') !== false) {
-            $this->overline = true;
-        }
-        else {
-            $this->overline = false;
-        }
-        // bold
-        if (strpos($tempstyle, 'B') !== false) {
-            $style .= 'B';
-        }
-        // oblique
-        if (strpos($tempstyle, 'I') !== false) {
-            $style .= 'I';
-        }
-        $bistyle   = $style;
-        $fontKey   = $family . $style;
-        $fontStyle = $style . ($this->underline ? 'U' : '') . ($this->lineThrough ? 'D' : '') . ($this->overline ? 'O' : '');
-        $fontdata  = ['fontKey' => $fontKey, 'family' => $family, 'style' => $fontStyle];
-        // check if the font has been already added
-        $fb = $this->fontBuffer($fontKey);
-        if ($fb !== false) {
-            if ($this->inXObject) {
-                // we are inside an XObject template
-                $this->xObjects[$this->xObjectID]['fonts'][$fontKey] = $fb['i'];
-            }
-            return $fontdata;
-        }
-        // get specified font directory (if any)
-        $fontdir = false;
-        if (!empty($fontfile)) {
-            $fontdir = dirname($fontfile);
-            if (empty($fontdir) or ($fontdir == '.')) {
-                $fontdir = '';
-            }
-            else {
-                $fontdir .= '/';
-            }
-        }
-        // true when the font style variation is missing
-        $missing_style = false;
-        // search and include font file
-        if (empty($fontfile) or !@file_exists($fontfile)) {
-            // build a standard filenames for specified font
-            $tmp_fontfile = str_replace(' ', '', $family) . strtolower($style) . '.php';
-            $fontfile     = self::FONT_PATH . $tmp_fontfile;
-        }
-        // include font file
-        if (!empty($fontfile) and (@file_exists($fontfile))) {
-            $type         = null;
-            $name         = null;
-            $desc         = null;
-            $up           = -null;
-            $ut           = null;
-            $cw           = null;
-            $cbbox        = null;
-            $dw           = null;
-            $enc          = null;
-            $cidinfo      = null;
-            $file         = null;
-            $ctg          = null;
-            $diff         = null;
-            $originalsize = null;
-            $size1        = null;
-            $size2        = null;
-            include($fontfile);
-        }
-        else {
-            $this->Error('Could not include font definition file: ' . $family . '');
-        }
-        // check font parameters
-        if ((!isset($type)) or (!isset($cw))) {
-            $this->Error('The font definition file has a bad format: ' . $fontfile . '');
-        }
-        // SET default parameters
-        if (!isset($file) or empty($file)) {
-            $file = '';
-        }
-        if (!isset($enc) or empty($enc)) {
-            $enc = '';
-        }
-        if (!isset($cidinfo) or empty($cidinfo)) {
-            $cidinfo            = ['Registry' => 'Adobe', 'Ordering' => 'Identity', 'Supplement' => 0];
-            $cidinfo['uni2cid'] = [];
-        }
-        if (!isset($ctg) or empty($ctg)) {
-            $ctg = '';
-        }
-        if (!isset($desc) or empty($desc)) {
-            $desc = [];
-        }
-        if (!isset($up) or empty($up)) {
-            $up = -100;
-        }
-        if (!isset($ut) or empty($ut)) {
-            $ut = 50;
-        }
-        if (!isset($cw) or empty($cw)) {
-            $cw = [];
-        }
-        if (!isset($dw) or empty($dw)) {
-            // set default width
-            if (isset($desc['MissingWidth']) and ($desc['MissingWidth'] > 0)) {
-                $dw = $desc['MissingWidth'];
-            }
-            elseif (isset($cw[32])) {
-                $dw = $cw[32];
-            }
-            else {
-                $dw = 600;
-            }
-        }
-        ++$this->fontCount;
-        if ($type == 'core') {
-            $name   = self::CORE_FONTS[$fontKey];
-            $subset = false;
-        }
-        elseif (($type == 'TrueType') or ($type == 'Type1')) {
-            $subset = false;
-        }
-        elseif ($type == 'TrueTypeUnicode') {
-            $enc = 'Identity-H';
-        }
-        else {
-            $this->Error('Unknow font type: ' . $type . '');
-        }
-        // set name if unset
-        if (!isset($name) or empty($name)) {
-            $name = $fontKey;
-        }
-        // create artificial font style variations if missing (only works with non-embedded fonts)
-        if (($type != 'core') and $missing_style) {
-            // style variations
-            $styles = ['' => '', 'B' => ',Bold', 'I' => ',Italic', 'BI' => ',BoldItalic'];
-            $name   .= $styles[$bistyle];
-            // artificial bold
-            if (strpos($bistyle, 'B') !== false) {
-                if (isset($desc['StemV'])) {
-                    // from normal to bold
-                    $desc['StemV'] = round($desc['StemV'] * 1.75);
-                }
-                else {
-                    // bold
-                    $desc['StemV'] = 123;
-                }
-            }
-            // artificial italic
-            if (strpos($bistyle, 'I') !== false) {
-                if (isset($desc['ItalicAngle'])) {
-                    $desc['ItalicAngle'] -= 11;
-                }
-                else {
-                    $desc['ItalicAngle'] = -11;
-                }
-                if (isset($desc['Flags'])) {
-                    $desc['Flags'] |= 64; //bit 7
-                }
-                else {
-                    $desc['Flags'] = 64;
-                }
-            }
-        }
-        // check if the array of characters bounding boxes is defined
-        if (!isset($cbbox)) {
-            $cbbox = [];
-        }
-
-        $subsetCharacters = array_fill(0, 255, true);
-        $this->fontBuffer($fontKey, ['fontKey' => $fontKey, 'i' => $this->fontCount, 'type' => $type, 'name' => $name, 'desc' => $desc, 'up' => $up, 'ut' => $ut, 'cw' => $cw, 'cbbox' => $cbbox, 'dw' => $dw, 'enc' => $enc, 'cidinfo' => $cidinfo, 'file' => $file, 'ctg' => $ctg, 'subset' => $subset, 'subsetCharacters' => $subsetCharacters]);
-        if ($this->inXObject) {
-            // we are inside an XObject template
-            $this->xObjects[$this->xObjectID]['fonts'][$fontKey] = $this->fontCount;
-        }
-        if (isset($diff) and (!empty($diff))) {
-            //Search existing encodings
-            $d  = 0;
-            $nb = count($this->encodingDeltas);
-            for ($i = 1; $i <= $nb; ++$i) {
-                if ($this->encodingDeltas[$i] == $diff) {
-                    $d = $i;
-                    break;
-                }
-            }
-            if ($d == 0) {
-                $d                        = $nb + 1;
-                $this->encodingDeltas[$d] = $diff;
-            }
-            $this->fontSubBuffer($fontKey, 'diff', $d);
-        }
-        if (!empty($file)) {
-            if (!isset($this->fontFiles[$file])) {
-                if ((strcasecmp($type, 'TrueType') == 0) or (strcasecmp($type, 'TrueTypeUnicode') == 0)) {
-                    $this->fontFiles[$file] = ['length1' => $originalsize, 'fontdir' => $fontdir, 'subset' => $subset, 'fontKeys' => [$fontKey]];
-                }
-                elseif ($type != 'core') {
-                    $this->fontFiles[$file] = ['length1' => $size1, 'length2' => $size2, 'fontdir' => $fontdir, 'subset' => $subset, 'fontKeys' => [$fontKey]];
-                }
-            }
-            else {
-                // update fontKeys that are sharing this font file
-                $this->fontFiles[$file]['subset'] = ($this->fontFiles[$file]['subset'] and $subset);
-                if (!in_array($fontKey, $this->fontFiles[$file]['fontKeys'])) {
-                    $this->fontFiles[$file]['fontKeys'][] = $fontKey;
-                }
-            }
-        }
-        return $fontdata;
     }
 
     /**

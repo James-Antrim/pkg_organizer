@@ -1086,26 +1086,6 @@ class PDF
 
 
     /**
-     * Output Resources.
-     */
-    protected function appendResources(): void
-    {
-        $this->appendTransparencies();
-        $this->_putocg();
-        $this->_putfonts();
-        $this->appendImages();
-        $this->appendSpotColors();
-        $this->_putshaders();
-        $this->_putxobjects();
-        $this->_putresourcedict();
-        $this->appendNamedDestinations();
-        $this->_putEmbeddedFiles();
-        $this->_putannotsobjs();
-        $this->appendJavascript();
-        $this->_putbookmarks();
-    }
-
-    /**
      * Output end of document (EOF).
      */
     protected function appendEOD(): void
@@ -1117,8 +1097,36 @@ class PDF
         $this->state = self::NEUTRAL;
         $this->append('%PDF-1.7');
         $this->append('%' . chr(0xe2) . chr(0xe3) . chr(0xcf) . chr(0xd3));
+
         $this->appendPages();
-        $this->appendResources();
+        $this->appendTransparencies();
+
+        foreach ($this->layers as $key => $layer) {
+            $this->layers[$key]['objectID'] = $this->appendObject();
+            $out                            = '<< /Type /OCG';
+            $out                            .= ' /Name ' . $this->metadataTextString($layer['name']);
+            $out                            .= ' /Usage <<';
+            if (isset($layer['print'])) {
+                $out .= ' /Print <</PrintState /' . $layer['print'] ? 'ON' : 'OFF' . '>>';
+            }
+            $out .= ' /View <</ViewState /' . $layer['view'] ? 'ON' : 'OFF' . '>>';
+            $out .= ' >> >>';
+            $out .= "\n" . 'endobj';
+            $this->append($out);
+        }
+
+        $this->appendFonts();
+        $this->appendImages();
+        $this->appendSpotColors();
+        $this->_putshaders();
+        $this->_putxobjects();
+        $this->_putresourcedict();
+        $this->appendNamedDestinations();
+        $this->_putEmbeddedFiles();
+        $this->_putannotsobjs();
+        $this->appendJavascript();
+        $this->_putbookmarks();
+
         // Info
         $objid_info = $this->appendMetadata();
         // Catalog
@@ -1672,11 +1680,6 @@ class PDF
     protected $premode = false;
 
     /**
-     * Array used to store the lengths of cache files.
-     */
-    protected $cache_file_length = [];
-
-    /**
      * Current method to submit forms.
      */
     protected $form_mode = 'post';
@@ -2104,7 +2107,7 @@ class PDF
      */
     public function getNumLines($txt, $w = 0, $reseth = false, $autopadding = true, $cellpadding = null, $border = 0)
     {
-        if ($txt === NULL) {
+        if ($txt === null) {
             return 0;
         }
         if ($txt === '') {
@@ -3903,29 +3906,6 @@ class PDF
     }
 
     /**
-     * Put pdf layers.
-     */
-    protected function _putocg()
-    {
-        if (empty($this->layers)) {
-            return;
-        }
-        foreach ($this->layers as $key => $layer) {
-            $this->layers[$key]['objectID'] = $this->appendObject();
-            $out                            = '<< /Type /OCG';
-            $out                            .= ' /Name ' . $this->metadataTextString($layer['name']);
-            $out                            .= ' /Usage <<';
-            if (isset($layer['print']) and ($layer['print'] !== NULL)) {
-                $out .= ' /Print <</PrintState /' . ($layer['print'] ? 'ON' : 'OFF') . '>>';
-            }
-            $out .= ' /View <</ViewState /' . ($layer['view'] ? 'ON' : 'OFF') . '>>';
-            $out .= ' >> >>';
-            $out .= "\n" . 'endobj';
-            $this->append($out);
-        }
-    }
-
-    /**
      * Set overprint mode for stroking (OP) and non-stroking (op) painting operations.
      * (Check the "Entries in a Graphics State Parameter Dictionary" on PDF 32000-1:2008).
      * @param bool      $stroking    If true apply overprint for stroking operations.
@@ -5152,7 +5132,7 @@ class PDF
     {
         if (isset($this->clone)) {
             $this->clone->_destroy(true, true);
-            $this->clone->fileID = NULL;
+            $this->clone->fileID = null;
             unset($this->clone);
         }
     }
@@ -5173,11 +5153,11 @@ class PDF
                     $this->$key = $value;
                 }
                 $clone->_destroy(true, true);
-                $clone->fileID = NULL;
+                $clone->fileID = null;
                 unset($clone);
                 return $this;
             }
-            $this->fileID = NULL;
+            $this->fileID = null;
             return $clone;
         }
         return $this;
@@ -5855,26 +5835,6 @@ class PDF
     }
 
     /**
-     * Replace a char if is defined on the current font.
-     * @param int $oldchar Integer code (unicode) of the character to replace.
-     * @param int $newchar Integer code (unicode) of the new character.
-     * @return int the replaced char or the old char in case the new char i not defined
-     * @protected
-     * @since 5.9.167 (2012-06-22)
-     */
-    protected function replaceChar($oldchar, $newchar)
-    {
-        if ($this->isCharDefined($newchar)) {
-            // add the new char on the subset list
-            $this->CurrentFont['subsetchars'][$newchar] = true;
-            // return the new character
-            return $newchar;
-        }
-        // return the old char
-        return $oldchar;
-    }
-
-    /**
      * Defines the default monospaced font.
      * @param string $font Font name.
      * @public
@@ -5883,76 +5843,6 @@ class PDF
     public function setDefaultMonospacedFont($font)
     {
         $this->default_monospaced_font = $font;
-    }
-
-    /**
-     * Return true in the character is present in the specified font.
-     * @param mixed  $char  Character to check (integer value or string)
-     * @param string $font  Font name (family name).
-     * @param string $style Font style.
-     * @return bool true if the char is defined, false otherwise.
-     * @public
-     * @since 5.9.153 (2012-03-28)
-     */
-    public function isCharDefined($char, $font = '', $style = '')
-    {
-        if (is_string($char)) {
-            // get character code
-            $char = $this->utf8StringToArray($char);
-            $char = $char[0];
-        }
-        if (StaticMethods::empty_string($font)) {
-            if (StaticMethods::empty_string($style)) {
-                return (isset($this->CurrentFont['cw'][intval($char)]));
-            }
-            $font = $this->FontFamily;
-        }
-        $fontdata = $this->AddFont($font, $style);
-        $fontinfo = $this->fontBuffer($fontdata['fontkey']);
-        return (isset($fontinfo['cw'][intval($char)]));
-    }
-
-    /**
-     * Replace missing font characters on selected font with specified substitutions.
-     * @param string $text  Text to process.
-     * @param string $font  Font name (family name).
-     * @param string $style Font style.
-     * @param array  $subs  Array of possible character substitutions. The key is the character to check (integer value) and the value is a single intege value or an array of possible substitutes.
-     * @return string Processed text.
-     * @public
-     * @since 5.9.153 (2012-03-28)
-     */
-    public function replaceMissingChars($text, $font = '', $style = '', $subs = [])
-    {
-        if (empty($subs)) {
-            return $text;
-        }
-        if (TCPDF_STATIC::empty_string($font)) {
-            $font = $this->FontFamily;
-        }
-        $fontdata = $this->AddFont($font, $style);
-        $fontinfo = $this->getFontBuffer($fontdata['fontkey']);
-        $uniarr   = $this->utf8StringToArray($text);
-        foreach ($uniarr as $k => $chr) {
-            if (!isset($fontinfo['cw'][$chr])) {
-                // this character is missing on the selected font
-                if (isset($subs[$chr])) {
-                    // we have available substitutions
-                    if (is_array($subs[$chr])) {
-                        foreach ($subs[$chr] as $s) {
-                            if (isset($fontinfo['cw'][$s])) {
-                                $uniarr[$k] = $s;
-                                break;
-                            }
-                        }
-                    }
-                    elseif (isset($fontinfo['cw'][$subs[$chr]])) {
-                        $uniarr[$k] = $subs[$chr];
-                    }
-                }
-            }
-        }
-        return $this->unicodeSliceToString($this->utf8ArrayToUnicodeArray($uniarr));
     }
 
     /**

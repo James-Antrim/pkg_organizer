@@ -449,7 +449,7 @@ trait Constants
 
     public const DEFAULT_FONT = self::HELVETICA;
 
-    public const BOLD_ITALIC = 'BI', BOLD_UNDERLINE = 'BU', ITALIC = 'I', OVERLINE = 'O', STRIKE_THROUGH = 'D', UNDERLINE = 'U';
+    public const BOLD_ITALIC = 'BI', BOLD_UNDERLINE = 'BU', ITALIC = 'I', LINE_THROUGH = 'D', OVERLINE = 'O', STRIKE_THROUGH = 'D', UNDERLINE = 'U';
 
     public const FONT_STYLES = [self::BOLD, self::BOLD_ITALIC, self::BOLD_UNDERLINE, self::ITALIC, self::OVERLINE, self::REGULAR, self::STRIKE_THROUGH, self::UNDERLINE];
 
