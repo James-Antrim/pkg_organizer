@@ -611,6 +611,40 @@ trait Constants
     /** Alias for right shift compensation used to correctly align page numbers on the right. */
     public const RIGHT_SHIFT_ALIAS = '{rsc:';
 
+    public const VIEWER_PREFERENCES_DESCRIPTION = [
+        'CenterWindow'          => '(bool:false) (Optional) whether to position in the center of the screen',
+        'DisplayDocTitle'       => '(bool:false) (Optional) whether the document title (true) or the file name (false) should be displayed in the title bar',
+        'Duplex'                => [
+            '(string:none) (Optional) paper handling option in print dialog, values as below...',
+            'Simplex'             => 'single-sided',
+            'DuplexFlipShortEdge' => 'duplex flipped on sheet short edge',
+            'DuplexFlipLongEdge'  => 'duplex flipped on sheet long edge',
+        ],
+        'FitWindow'             => '(bool:false) (Optional) whether to resize to fit the size of the displayed page',
+        'HideToolbar'           => '(bool:false) (Optional) whether to hide viewer toolbars',
+        'HideMenubar'           => '(bool:false) (Optional) whether to hide the viewer menu bar',
+        'HideWindowUI'          => '(bool:false) (Optional) whether to hide UI elements such as scroll bars and navigation controls',
+        'NonFullScreenPageMode' => [
+            '(string:UseNone) (Optional) how the document is displayed when not full-screen, values as below...',
+            'UseNone'     => 'neither document outline nor thumbnail images visible',
+            'UseOutlines' => 'document outline visible',
+            'UseThumbs'   => 'thumbnail images visible',
+            'UseOC'       => 'optional content group panel visible'
+        ],
+        'NumCopies'             => '(int 1-5) (Optional) the number of copies to be printed',
+        'PickTrayByPDFSize'     => '(bool:false) (Optional) whether paper tray is selected by page size',
+        'PrintArea'             => '(string:CropBox) (Optional) name of the page boundary representing the rendered area in print @see self::PAGE_BOXES',
+        'PrintClip'             => '(string:CropBox) (Optional) name of the page boundary representing the clip area in print @see self::PAGE_BOXES',
+        'PrintPageRange'        => '(int[]:) (Optional) ranges denoted by their first and last pages',
+        'PrintScaling'          => [
+            '(string:AppDefault) (Optional) the page scaling option in print dialog, values as below...',
+            'None'       => 'no page scaling',
+            'AppDefault' => 'current print scaling',
+        ],
+        'ViewArea'              => '(string:CropBox) (Optional) name of the page boundary representing the display area on the screen @see self::PAGE_BOXES',
+        'ViewClip'              => '(string:CropBox) (Optional) name of the page boundary representing the clip area on the screen @see self::PAGE_BOXES',
+    ];
+
     public const VISIBILITY_ALL = 'all', VISIBILITY_PRINT = 'print', VISIBILITY_SCREEN = 'screen', VISIBILITY_VIEW = 'view';
     public const VISIBILITIES = [self::VISIBILITY_ALL, self::VISIBILITY_PRINT, self::VISIBILITY_SCREEN, self::VISIBILITY_VIEW];
 

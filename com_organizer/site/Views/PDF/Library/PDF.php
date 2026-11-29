@@ -78,11 +78,11 @@ class PDF
     protected string $unit = self::MILLIMETER;
     /** Preserves the ids of files who have had all properties unset. */
     protected static array $unsetFileIDs = [];
+    protected array $viewerPreferences = [];
     protected float $x = 0;
     protected string $xObjectID = '';
     protected array $xObjects = [];
     protected float $y = 0;
-
 
     /**
      * Constructor
@@ -412,23 +412,6 @@ class PDF
     }
 
     /**
-     * Getter / setter for the document creation timestamp
-     * @param int|string|null $timestamp
-     * @return int
-     */
-    public function creationTimestamp(int|string|null $timestamp): int
-    {
-        if (is_string($timestamp)) {
-            $this->creationTimestamp = strtotime($timestamp);
-        }
-        elseif (is_int($timestamp)) {
-            $this->creationTimestamp = $timestamp;
-        }
-
-        return $this->creationTimestamp;
-    }
-
-    /**
      * Encode a name for appending to the document
      * @param string $text
      * @return string
@@ -528,65 +511,6 @@ class PDF
 
         $this->internalLinks[$linkID] = ['p' => $pageNumber, 'y' => $y, 'f' => $fixed];
         return $linkID;
-    }
-
-    /**
-     * Getter / setter for the document modification timestamp
-     * @param int|string|null $timestamp
-     * @return int
-     */
-    public function modificationTimestamp(int|string|null $timestamp): int
-    {
-        if (is_string($timestamp)) {
-            $this->modificationTimestamp = strtotime($timestamp);
-        }
-        elseif (is_int($timestamp)) {
-            $this->modificationTimestamp = $timestamp;
-        }
-
-        return $this->modificationTimestamp;
-    }
-
-    /**
-     * Add a unique named destination and return its id. Destination names are unique, only the last entry will be saved.
-     * @param string $name Destination name.
-     * @param int    $page
-     * @param float  $x
-     * @param float  $y
-     * @param bool   $fixed
-     * @return string
-     */
-    public function namedDestination(string $name, int $page = 0, float $x = 0, float $y = 0, bool $fixed = false): string
-    {
-        if (!$name = $this->encodeText($name) or !$page = $page ?: $this->page) {
-            return '';
-        }
-
-        if ($y < 0) {
-            $y = 0;
-        }
-        elseif ($y > $this->height) {
-            $y = $this->height;
-        }
-
-        if ($x < 0) {
-            $x = 0;
-        }
-        elseif ($x > $this->width) {
-            $x = $this->width;
-        }
-
-        $this->namedDestinationsMap[$name] = ['x' => $x, 'y' => $y, 'p' => $page, 'f' => $fixed];
-        return $name;
-    }
-
-    /**
-     * Retrieves the named destination array.
-     * @return array
-     */
-    public function namedDestinations(): array
-    {
-        return $this->namedDestinationsMap;
     }
 
     /**
@@ -796,6 +720,77 @@ class PDF
     }
 
     /**
+     * Getter / setter for viewer preferences. Retrieval is preformatted as PDF commands.
+     * @return string for viewer preferences
+     * @see self::VIEWER_PREFERENCES_DESCRIPTION
+     */
+    protected function viewerPreferences(array|null $preferences = null): string
+    {
+        if (is_array($preferences)) {
+            $this->viewerPreferences = $preferences;
+            return '';
+        }
+
+        $preferences = $this->viewerPreferences;
+        $out         = ' /ViewerPreferences <<';
+        $out         .= ' /Direction /L2R';
+        if (!empty($preferences['HideToolbar'])) {
+            $out .= ' /HideToolbar true';
+        }
+        if (!empty($preferences['HideMenubar'])) {
+            $out .= ' /HideMenubar true';
+        }
+        if (!empty($preferences['HideWindowUI'])) {
+            $out .= ' /HideWindowUI true';
+        }
+        if (!empty($preferences['FitWindow'])) {
+            $out .= ' /FitWindow true';
+        }
+        if (!empty($preferences['CenterWindow'])) {
+            $out .= ' /CenterWindow true';
+        }
+        if (!empty($preferences['DisplayDocTitle'])) {
+            $out .= ' /DisplayDocTitle true';
+        }
+        if (isset($preferences['NonFullScreenPageMode'])) {
+            $out .= ' /NonFullScreenPageMode /' . $preferences['NonFullScreenPageMode'];
+        }
+        if (isset($preferences['ViewArea'])) {
+            $out .= ' /ViewArea /' . $preferences['ViewArea'];
+        }
+        if (isset($preferences['ViewClip'])) {
+            $out .= ' /ViewClip /' . $preferences['ViewClip'];
+        }
+        if (isset($preferences['PrintArea'])) {
+            $out .= ' /PrintArea /' . $preferences['PrintArea'];
+        }
+        if (isset($preferences['PrintClip'])) {
+            $out .= ' /PrintClip /' . $preferences['PrintClip'];
+        }
+        if (isset($preferences['PrintScaling'])) {
+            $out .= ' /PrintScaling /' . $preferences['PrintScaling'];
+        }
+        if (!empty($preferences['Duplex'])) {
+            $out .= ' /Duplex /' . $preferences['Duplex'];
+        }
+        if (isset($preferences['PickTrayByPDFSize'])) {
+            $out .= $preferences['PickTrayByPDFSize'] ? ' /PickTrayByPDFSize true' : ' /PickTrayByPDFSize false';
+        }
+        if (isset($preferences['PrintPageRange'])) {
+            $PrintPageRangeNum = '';
+            foreach ($preferences['PrintPageRange'] as $v) {
+                $PrintPageRangeNum .= ' ' . $v - 1;
+            }
+            $out .= ' /PrintPageRange [' . substr($PrintPageRangeNum, 1) . ']';
+        }
+        if (isset($preferences['NumCopies'])) {
+            $out .= ' /NumCopies ' . (int) $preferences['NumCopies'];
+        }
+        $out .= ' >>';
+        return $out;
+    }
+
+    /**
      * Adds a layer for a media context. This can be used to put a background image or color that will show on screen but won't print.
      * @param string $visibility
      * @see self::VISIBILITIES, startLayer()
@@ -841,6 +836,86 @@ class PDF
     }
 
 #endregion
+#region ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////UNUSED
+
+
+    /**
+     * Getter / setter for the document creation timestamp
+     * @param int|string|null $timestamp
+     * @return int
+     */
+    public function creationTimestamp(int|string|null $timestamp): int
+    {
+        if (is_string($timestamp)) {
+            $this->creationTimestamp = strtotime($timestamp);
+        }
+        elseif (is_int($timestamp)) {
+            $this->creationTimestamp = $timestamp;
+        }
+
+        return $this->creationTimestamp;
+    }
+
+    /**
+     * Getter / setter for the document modification timestamp
+     * @param int|string|null $timestamp
+     * @return int
+     */
+    public function modificationTimestamp(int|string|null $timestamp): int
+    {
+        if (is_string($timestamp)) {
+            $this->modificationTimestamp = strtotime($timestamp);
+        }
+        elseif (is_int($timestamp)) {
+            $this->modificationTimestamp = $timestamp;
+        }
+
+        return $this->modificationTimestamp;
+    }
+
+    /**
+     * Add a unique named destination and return its id. Destination names are unique, only the last entry will be saved.
+     * @param string $name Destination name.
+     * @param int    $page
+     * @param float  $x
+     * @param float  $y
+     * @param bool   $fixed
+     * @return string
+     */
+    public function namedDestination(string $name, int $page = 0, float $x = 0, float $y = 0, bool $fixed = false): string
+    {
+        if (!$name = $this->encodeText($name) or !$page = $page ?: $this->page) {
+            return '';
+        }
+
+        if ($y < 0) {
+            $y = 0;
+        }
+        elseif ($y > $this->height) {
+            $y = $this->height;
+        }
+
+        if ($x < 0) {
+            $x = 0;
+        }
+        elseif ($x > $this->width) {
+            $x = $this->width;
+        }
+
+        $this->namedDestinationsMap[$name] = ['x' => $x, 'y' => $y, 'p' => $page, 'f' => $fixed];
+        return $name;
+    }
+
+    /**
+     * Retrieves the named destination array.
+     * @return array
+     */
+    public function namedDestinations(): array
+    {
+        return $this->namedDestinationsMap;
+    }
+
+#endregion
 #region /////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////PROCESSED
 
 
@@ -874,7 +949,7 @@ class PDF
             $out .= ' /Dests ' . ($this->namedDestinationID) . ' 0 R';
         }
 
-        $out .= $this->_putviewerpreferences();
+        $out .= $this->viewerPreferences();
         if (isset($this->layoutMode) and (!StaticMethods::empty_string($this->layoutMode))) {
             $out .= ' /PageLayout /' . $this->layoutMode;
         }
@@ -1460,11 +1535,6 @@ class PDF
      * Array of transparency objects and parameters.
      */
     protected array $extgstates = [];
-
-    /**
-     * PDF viewer preferences.
-     */
-    protected $viewer_preferences;
 
     /**
      * End position of the latest inserted line.
@@ -3588,77 +3658,6 @@ class PDF
     }
 
     /**
-     * Output viewer preferences.
-     * @return string for viewer preferences
-     * @author Nicola asuni
-     */
-    protected function _putviewerpreferences()
-    {
-        $vp  = $this->viewer_preferences;
-        $out = ' /ViewerPreferences <<';
-        $out .= ' /Direction /L2R';
-        if (isset($vp['HideToolbar']) and ($vp['HideToolbar'])) {
-            $out .= ' /HideToolbar true';
-        }
-        if (isset($vp['HideMenubar']) and ($vp['HideMenubar'])) {
-            $out .= ' /HideMenubar true';
-        }
-        if (isset($vp['HideWindowUI']) and ($vp['HideWindowUI'])) {
-            $out .= ' /HideWindowUI true';
-        }
-        if (isset($vp['FitWindow']) and ($vp['FitWindow'])) {
-            $out .= ' /FitWindow true';
-        }
-        if (isset($vp['CenterWindow']) and ($vp['CenterWindow'])) {
-            $out .= ' /CenterWindow true';
-        }
-        if (isset($vp['DisplayDocTitle']) and ($vp['DisplayDocTitle'])) {
-            $out .= ' /DisplayDocTitle true';
-        }
-        if (isset($vp['NonFullScreenPageMode'])) {
-            $out .= ' /NonFullScreenPageMode /' . $vp['NonFullScreenPageMode'];
-        }
-        if (isset($vp['ViewArea'])) {
-            $out .= ' /ViewArea /' . $vp['ViewArea'];
-        }
-        if (isset($vp['ViewClip'])) {
-            $out .= ' /ViewClip /' . $vp['ViewClip'];
-        }
-        if (isset($vp['PrintArea'])) {
-            $out .= ' /PrintArea /' . $vp['PrintArea'];
-        }
-        if (isset($vp['PrintClip'])) {
-            $out .= ' /PrintClip /' . $vp['PrintClip'];
-        }
-        if (isset($vp['PrintScaling'])) {
-            $out .= ' /PrintScaling /' . $vp['PrintScaling'];
-        }
-        if (isset($vp['Duplex']) and (!StaticMethods::empty_string($vp['Duplex']))) {
-            $out .= ' /Duplex /' . $vp['Duplex'];
-        }
-        if (isset($vp['PickTrayByPDFSize'])) {
-            if ($vp['PickTrayByPDFSize']) {
-                $out .= ' /PickTrayByPDFSize true';
-            }
-            else {
-                $out .= ' /PickTrayByPDFSize false';
-            }
-        }
-        if (isset($vp['PrintPageRange'])) {
-            $PrintPageRangeNum = '';
-            foreach ($vp['PrintPageRange'] as $k => $v) {
-                $PrintPageRangeNum .= ' ' . ($v - 1) . '';
-            }
-            $out .= ' /PrintPageRange [' . substr($PrintPageRangeNum, 1) . ']';
-        }
-        if (isset($vp['NumCopies'])) {
-            $out .= ' /NumCopies ' . intval($vp['NumCopies']);
-        }
-        $out .= ' >>';
-        return $out;
-    }
-
-    /**
      * Output end of document (EOF).
      */
     protected function _enddoc()
@@ -4032,18 +4031,6 @@ class PDF
     public function getCellHeightRatio()
     {
         return $this->cellHeightRatio;
-    }
-
-    /**
-     * Set the viewer preferences dictionary controlling the way the document is to be presented on the screen or in print.
-     * (see Section 8.1 of PDF reference, "Viewer Preferences").
-     * <ul><li>HideToolbar bool (Optional) A flag specifying whether to hide the viewer application's tool bars when the document is active. Default value: false.</li><li>HideMenubar bool (Optional) A flag specifying whether to hide the viewer application's menu bar when the document is active. Default value: false.</li><li>HideWindowUI bool (Optional) A flag specifying whether to hide user interface elements in the document's window (such as scroll bars and navigation controls), leaving only the document's contents displayed. Default value: false.</li><li>FitWindow bool (Optional) A flag specifying whether to resize the document's window to fit the size of the first displayed page. Default value: false.</li><li>CenterWindow bool (Optional) A flag specifying whether to position the document's window in the center of the screen. Default value: false.</li><li>DisplayDocTitle bool (Optional; PDF 1.4) A flag specifying whether the window's title bar should display the document title taken from the Title entry of the document information dictionary (see Section 10.2.1, "Document Information Dictionary"). If false, the title bar should instead display the name of the PDF file containing the document. Default value: false.</li><li>NonFullScreenPageMode name (Optional) The document's page mode, specifying how to display the document on exiting full-screen mode:<ul><li>UseNone Neither document outline nor thumbnail images visible</li><li>UseOutlines Document outline visible</li><li>UseThumbs Thumbnail images visible</li><li>UseOC Optional content group panel visible</li></ul>This entry is meaningful only if the value of the PageMode entry in the catalog dictionary (see Section 3.6.1, "Document Catalog") is FullScreen; it is ignored otherwise. Default value: UseNone.</li><li>ViewArea name (Optional; PDF 1.4) The name of the page boundary representing the area of a page to be displayed when viewing the document on the screen. Valid values are (see Section 10.10.1, "Page Boundaries").:<ul><li>MediaBox</li><li>CropBox (default)</li><li>BleedBox</li><li>TrimBox</li><li>ArtBox</li></ul></li><li>ViewClip name (Optional; PDF 1.4) The name of the page boundary to which the contents of a page are to be clipped when viewing the document on the screen. Valid values are (see Section 10.10.1, "Page Boundaries").:<ul><li>MediaBox</li><li>CropBox (default)</li><li>BleedBox</li><li>TrimBox</li><li>ArtBox</li></ul></li><li>PrintArea name (Optional; PDF 1.4) The name of the page boundary representing the area of a page to be rendered when printing the document. Valid values are (see Section 10.10.1, "Page Boundaries").:<ul><li>MediaBox</li><li>CropBox (default)</li><li>BleedBox</li><li>TrimBox</li><li>ArtBox</li></ul></li><li>PrintClip name (Optional; PDF 1.4) The name of the page boundary to which the contents of a page are to be clipped when printing the document. Valid values are (see Section 10.10.1, "Page Boundaries").:<ul><li>MediaBox</li><li>CropBox (default)</li><li>BleedBox</li><li>TrimBox</li><li>ArtBox</li></ul></li><li>PrintScaling name (Optional; PDF 1.6) The page scaling option to be selected when a print dialog is displayed for this document. Valid values are: <ul><li>None, which indicates that the print dialog should reflect no page scaling</li><li>AppDefault (default), which indicates that applications should use the current print scaling</li></ul></li><li>Duplex name (Optional; PDF 1.7) The paper handling option to use when printing the file from the print dialog. The following values are valid:<ul><li>Simplex - Print single-sided</li><li>DuplexFlipShortEdge - Duplex and flip on the short edge of the sheet</li><li>DuplexFlipLongEdge - Duplex and flip on the long edge of the sheet</li></ul>Default value: none</li><li>PickTrayByPDFSize bool (Optional; PDF 1.7) A flag specifying whether the PDF page size is used to select the input paper tray. This setting influences only the preset values used to populate the print dialog presented by a PDF viewer application. If PickTrayByPDFSize is true, the check box in the print dialog associated with input paper tray is checked. Note: This setting has no effect on Mac OS systems, which do not provide the ability to pick the input tray by size.</li><li>PrintPageRange array (Optional; PDF 1.7) The page numbers used to initialize the print dialog box when the file is printed. The first page of the PDF file is denoted by 1. Each pair consists of the first and last pages in the sub-range. An odd number of integers causes this entry to be ignored. Negative numbers cause the entire array to be ignored. Default value: as defined by PDF viewer application</li><li>NumCopies integer (Optional; PDF 1.7) The number of copies to be printed when the print dialog is opened for this file. Supported values are the integers 2 through 5. Values outside this range are ignored. Default value: as defined by PDF viewer application, but typically 1</li></ul>
-     * @param array $preferences array of options.
-     * @author Nicola Asuni
-     */
-    public function setViewerPreferences($preferences)
-    {
-        $this->viewer_preferences = $preferences;
     }
 
     /**
