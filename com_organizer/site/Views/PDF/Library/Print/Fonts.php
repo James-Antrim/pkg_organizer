@@ -68,6 +68,94 @@ trait Fonts
     protected array $headerFont = [self::DEFAULT_FONT, '', 10];
 
     /**
+     * Imports a core font and makes it available.
+     * @param string $family
+     * @param string $style
+     * @return array
+     * @see self::FONT_STYLES
+     */
+    public function addFont(string $family, string $style = ''): array
+    {
+        $family = $family ?: $this->fontFamily;
+        $subset = $this->fontSubsetting;
+
+        // Move implicit styles to $style
+        if (str_ends_with($family, strtolower(self::ITALIC))) {
+            $style  .= self::ITALIC;
+            $family = substr($family, 0, -1);
+        }
+
+        if (str_ends_with($family, strtolower(self::BOLD))) {
+            $style  .= self::BOLD;
+            $family = substr($family, 0, -1);
+        }
+
+        $family = strtolower($family);
+        if ($family === 'symbol' or $family === 'zapfdingbats') {
+            $style = '';
+        }
+
+        $style = strtoupper($style);
+
+        $this->underline   = str_contains($style, self::UNDERLINE);
+        $this->lineThrough = str_contains($style, self::LINE_THROUGH);
+        $this->overline    = str_contains($style, self::OVERLINE);
+
+        $fontKey = $family;
+        if (str_contains($style, self::BOLD)) {
+            $fontKey .= 'B';
+        }
+        if (str_contains($style, self::ITALIC)) {
+            $fontKey .= 'I';
+        }
+
+        $return = ['fontKey' => $fontKey, 'family' => $family, 'style' => $style];
+
+        if ($fontBuffer = $this->fontBuffer($fontKey)) {
+            if ($this->inXObject) {
+                $this->xObjects[$this->xObjectID]['fonts'][$fontKey] = $fontBuffer['i'];
+            }
+            return $return;
+        }
+
+        $fontFile = self::FONT_PATH . strtolower($fontKey) . '.php';
+        // include font file
+        if (!empty($fontFile) and (@file_exists($fontFile))) {
+            $settings        = null;
+            $characterWidths = null;
+            $defaultWidth    = null;
+            include($fontFile);
+        }
+        else {
+            Application::error(412, "Could not include font definition file: $family");
+        }
+
+        ++$this->fontCount;
+
+        $this->fontBuffer(
+            $fontKey,
+            [
+                'fontKey'          => $fontKey,
+                'i'                => $this->fontCount,
+                'type'             => 'core',
+                'name'             => self::CORE_FONTS[$fontKey],
+                'settings'         => $settings ?? [],
+                // Something to do with lines
+                'ut'               => 50,
+                'characterWidths'  => $characterWidths ?? [],
+                'defaultWidth'     => $defaultWidth ?? 600,
+                'subsetCharacters' => array_fill(0, 255, true)
+            ]
+        );
+
+        if ($this->inXObject) {
+            $this->xObjects[$this->xObjectID]['fonts'][$fontKey] = $this->fontCount;
+        }
+
+        return $return;
+    }
+
+    /**
      * Sets the current font used to print character strings.
      * @param string     $family
      * @param string     $style
@@ -75,15 +163,13 @@ trait Fonts
      * @param string     $file
      * @param mixed      $subset if true embed only a subset of the font (stores only the information related to the used characters); if false embed full font; if 'default' uses the default value set using setFontSubsetting(). This option is valid only for TrueTypeUnicode fonts. If you want to enable users to change the document, set this parameter to false. If you subset the font, the person who receives your PDF would need to have your same font in order to make changes to your PDF. The file size of the PDF would also be smaller because you are embedding only part of a font.
      * @param bool       $append appends the command to the document, defaults to true
-     * @see    self::CORE_FONTS, AddFont(), self::FONT_STYLES, fontSize()
+     * @see    self::CORE_FONTS, addFont(), self::FONT_STYLES, fontSize()
      */
     public function font(string $family, string $style = self::REGULAR, float|null $size = null, bool $append = true): void
     {
         $size = $size === null ? $this->fontSizePT : $size;
         $size = max($size, 0);
-
-        // try to add font (if not already added)
-        $font = $this->AddFont($family, $style);
+        $font = $this->addFont($family, $style);
 
         $this->fontFamily = $font['family'];
         $this->fontStyle  = $font['style'];
@@ -327,174 +413,6 @@ trait Fonts
 
 
     /**
-     * Imports a TrueType, Type1, or core font and makes it available.
-     * It is necessary to generate a font definition file first (read /fonts/utils/README.TXT).
-     * The definition file (and the font file itself when embedding) must be present either in the fonts directory. If it could not be found, the error "Could not include font definition file" is generated.
-     * @param string $family Font family. The name can be chosen arbitrarily. If it is a standard family name, it will override the corresponding font.
-     * @param string $style  Font style. Possible values are (case insensitive):<ul><li>empty string: regular (default)</li><li>B: bold</li><li>I: italic</li><li>BI or IB: bold italic</li></ul>
-     * @return array|false array containing the font data, or false in case of error.
-     */
-    public function AddFont(string $family, string $style = '')
-    {
-
-        $family = $family ?: $this->fontFamily;
-        $subset = $this->fontSubsetting;
-
-        // Move implicit styles to $style
-        if (str_ends_with($family, strtolower(self::ITALIC))) {
-            $style  .= self::ITALIC;
-            $family = substr($family, 0, -1);
-        }
-
-        if (str_ends_with($family, strtolower(self::BOLD))) {
-            $style  .= self::BOLD;
-            $family = substr($family, 0, -1);
-        }
-
-        $family = strtolower($family);
-        if ($family === 'symbol' or $family === 'zapfdingbats') {
-            $style = '';
-        }
-
-        $ucStyle = strtoupper($style);
-        $style   = '';
-
-        $this->underline   = str_contains($ucStyle, self::UNDERLINE);
-        $this->lineThrough = str_contains($ucStyle, self::LINE_THROUGH);
-        $this->overline    = str_contains($ucStyle, self::OVERLINE);
-
-        if (str_contains($ucStyle, self::BOLD)) {
-            $style .= 'B';
-        }
-        if (str_contains($ucStyle, self::ITALIC)) {
-            $style .= 'I';
-        }
-
-        $bistyle   = $style;
-        $fontKey   = $family . $style;
-        $fontStyle = $style . ($this->underline ? 'U' : '') . ($this->lineThrough ? 'D' : '') . ($this->overline ? 'O' : '');
-        $fontdata  = ['fontKey' => $fontKey, 'family' => $family, 'style' => $fontStyle];
-        // check if the font has been already added
-        $fontBuffer = $this->fontBuffer($fontKey);
-        if ($fontBuffer = $this->fontBuffer($fontKey)) {
-            if ($this->inXObject) {
-                // we are inside an XObject template
-                $this->xObjects[$this->xObjectID]['fonts'][$fontKey] = $fontBuffer['i'];
-            }
-            return $fontdata;
-        }
-        // get specified font directory (if any)
-        $fontdir = false;
-        if (!empty($fontFile)) {
-            $fontdir = dirname($fontFile);
-            if (empty($fontdir) or ($fontdir == '.')) {
-                $fontdir = '';
-            }
-            else {
-                $fontdir .= '/';
-            }
-        }
-        // true when the font style variation is missing
-        $missing_style = false;
-        $fontFile      = self::FONT_PATH . $family . strtolower($style) . '.php';
-        // include font file
-        if (!empty($fontFile) and (@file_exists($fontFile))) {
-            $type            = null;
-            $name            = null;
-            $settings        = null;
-            $ut              = null;
-            $characterWidths = null;
-            $defaultWidth    = null;
-            $ctg             = null;
-            $diff            = null;
-            include($fontFile);
-        }
-        else {
-            Application::error(412, "Could not include font definition file: $family");
-        }
-
-        $characterWidths = $characterWidths ?? [];
-        $settings        = $settings ?? [];
-        $defaultWidth    = $defaultWidth ?? 600;
-        $ut              = 50;
-
-        ++$this->fontCount;
-        $name   = self::CORE_FONTS[$fontKey];
-        $subset = false;
-
-        // create artificial font style variations if missing (only works with non-embedded fonts)
-        if (($type != 'core') and $missing_style) {
-            // style variations
-            $styles = ['' => '', 'B' => ',Bold', 'I' => ',Italic', 'BI' => ',BoldItalic'];
-            $name   .= $styles[$bistyle];
-            // artificial bold
-            if (strpos($bistyle, 'B') !== false) {
-                if (isset($desc['StemV'])) {
-                    // from normal to bold
-                    $desc['StemV'] = round($desc['StemV'] * 1.75);
-                }
-                else {
-                    // bold
-                    $desc['StemV'] = 123;
-                }
-            }
-            // artificial italic
-            if (strpos($bistyle, 'I') !== false) {
-                if (isset($desc['ItalicAngle'])) {
-                    $desc['ItalicAngle'] -= 11;
-                }
-                else {
-                    $desc['ItalicAngle'] = -11;
-                }
-                if (isset($desc['Flags'])) {
-                    $desc['Flags'] |= 64; //bit 7
-                }
-                else {
-                    $desc['Flags'] = 64;
-                }
-            }
-        }
-
-        $this->fontBuffer(
-            $fontKey,
-            [
-                'fontKey'          => $fontKey,
-                'i'                => $this->fontCount,
-                'type'             => $type,
-                'name'             => $name,
-                'settings'         => $settings,
-                // Something to do with lines
-                'ut'               => $ut,
-                'characterWidths'  => $characterWidths,
-                'defaultWidth'     => $defaultWidth,
-                'subset'           => $subset,
-                'subsetCharacters' => array_fill(0, 255, true)
-            ]
-        );
-        if ($this->inXObject) {
-            // we are inside an XObject template
-            $this->xObjects[$this->xObjectID]['fonts'][$fontKey] = $this->fontCount;
-        }
-        if (isset($diff) and (!empty($diff))) {
-            //Search existing encodings
-            $d  = 0;
-            $nb = count($this->encodingDeltas);
-            for ($i = 1; $i <= $nb; ++$i) {
-                if ($this->encodingDeltas[$i] == $diff) {
-                    $d = $i;
-                    break;
-                }
-            }
-            if ($d == 0) {
-                $d                        = $nb + 1;
-                $this->encodingDeltas[$d] = $diff;
-            }
-            $this->fontSubBuffer($fontKey, 'diff', $d);
-        }
-        return $fontdata;
-    }
-
-    /**
      * Output fonts.
      * @author Nicola Asuni
      */
@@ -583,10 +501,6 @@ trait Fonts
         // for each character
         foreach ($font['characterWidths'] as $cid => $width) {
             $cid -= $cidoffset;
-            if ($font['subset'] and (!isset($font['subsetCharacters'][$cid]))) {
-                // ignore the unused characters (font subsetting)
-                continue;
-            }
             if ($width != $font['defaultWidth']) {
                 if ($cid == ($prevcid + 1)) {
                     // consecutive CID
@@ -697,7 +611,7 @@ trait Fonts
      */
     public function getFontAscent($font, $style = '', $size = 0)
     {
-        $fontdata = $this->AddFont($font, $style);
+        $fontdata = $this->addFont($font, $style);
         $fontinfo = $this->fontBuffer($fontdata['fontKey']);
         if (isset($fontinfo['settings']['Ascent']) and ($fontinfo['settings']['Ascent'] > 0)) {
             $ascent = ($fontinfo['settings']['Ascent'] * $size / 1000);
@@ -758,7 +672,7 @@ trait Fonts
      */
     public function getFontDescent($font, $style = '', $size = 0)
     {
-        $fontdata = $this->AddFont($font, $style);
+        $fontdata = $this->addFont($font, $style);
         $fontinfo = $this->fontBuffer($fontdata['fontKey']);
         if (isset($fontinfo['settings']['Descent']) and ($fontinfo['settings']['Descent'] <= 0)) {
             $descent = (-$fontinfo['settings']['Descent'] * $size / 1000);

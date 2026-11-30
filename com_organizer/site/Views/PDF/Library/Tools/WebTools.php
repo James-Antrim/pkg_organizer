@@ -5487,7 +5487,7 @@ trait WebTools
         }
         // set font
         $font = 'zapfdingbats';
-        $this->AddFont($font);
+        $this->addFont($font);
         $tmpfont = $this->fontBuffer($font);
         // set data for parent group
         if (!isset($this->radioButtonGroups[$this->page])) {
@@ -5749,7 +5749,7 @@ trait WebTools
         $popt = $this->jsPropertiesToAnnotations($prop);
         // set additional default options
         $font = 'zapfdingbats';
-        $this->AddFont($font);
+        $this->addFont($font);
         $tmpfont                                    = $this->fontBuffer($font);
         $this->annotationFonts[$tmpfont['fontKey']] = $tmpfont['i'];
         $fontstyle                                  = sprintf('/F%d %F Tf %s', $tmpfont['i'], $this->fontSizePT, $this->textColor);

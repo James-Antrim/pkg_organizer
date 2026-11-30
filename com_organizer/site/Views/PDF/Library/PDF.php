@@ -5299,7 +5299,7 @@ class PDF
         else {
             $this->txtshadow['opacity'] = 1;
         }
-        if (isset($params['blend_mode']) and in_array($params['blend_mode'], ['Normal', 'Multiply', 'Screen', 'Overlay', 'Darken', 'Lighten', 'ColorDodge', 'ColorBurn', 'HardLight', 'SoftLight', 'Difference', 'Exclusion', 'Hue', 'Saturation', 'Color', 'Luminosity'])) {
+        if (isset($params['blend_mode']) and in_array($params['blend_mode'], self::BLEND_MODES)) {
             $this->txtshadow['blend_mode'] = $params['blend_mode'];
         }
         else {
