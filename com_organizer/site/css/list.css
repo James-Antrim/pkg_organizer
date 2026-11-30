@@ -1,38 +1,32 @@
 #adminForm a[target=_blank]::before {
-    content: none;
+  content: none;
 }
 
 table.table th.ta-center, table.table td.ta-center {
-    text-align: center;
+  text-align: center;
 }
 
 table.table th.ta-right, table.table td.ta-right {
-    text-align: right;
+  text-align: right;
 }
-
 table.table th.lb-thick, table.table td.lb-thick {
-    border-left: var(--border-color) solid calc(var(--border-width) * 3);
+  border-left: var(--border-color) solid calc(var(--border-width) * 3);
 }
-
 table.table th.lb-thin, table.table td.lb-thin {
-    border-left: var(--border-color) solid calc(var(--border-width));
+  border-left: var(--border-color) solid calc(var(--border-width));
 }
-
 table.table#RoomOverviewList th, table.table#RoomOverviewList td {
-    padding: 0.75rem 0.5rem;
+  padding: 0.75rem 0.5rem;
 }
-
 table.table div[role=tooltip] {
-    background: var(--main-bg);
-    border: var(--border-color) solid var(--border-width);
+  background: var(--body-bg);
+  border: var(--border-color) solid var(--border-width);
 }
-
 table.table div[role=tooltip] div {
-    background: var(--body-bg);
-    border: var(--border-color) solid var(--border-width);
-    padding: calc(var(--border-width) * 8);
+  background: var(--body-bg);
+  border: var(--border-color) solid var(--border-width);
+  padding: calc(var(--border-width) * 8);
 }
-
 table.table div[role=tooltip] div:not(:first-child) {
-    margin-top: calc(var(--border-width) * 8);
+  margin-top: calc(var(--border-width) * 8);
 }
