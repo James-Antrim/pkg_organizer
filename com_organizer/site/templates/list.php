@@ -8,14 +8,14 @@
  * @link        www.thm.de
  */
 
-use Joomla\CMS\Router\Route;
+use Joomla\CMS\Uri\Uri;
 use THM\Organizer\Adapters\{Application, HTML, Input};
 use THM\Organizer\Layouts\HTML\{Batch, EmptySet, Headers, HiddenInputs, Row, Tools};
 use THM\Organizer\Views\HTML\ListView;
 
 /** @var ListView $this */
 
-$action = Application::dynamic() ? Route::_('index.php?option=com_organizer&view=' . strtolower($this->_name)) : Application::menuItem()->link;
+$action = Application::dynamic() ? Uri::current() . '?' . Uri::getInstance()->getQuery() : Uri::current();
 
 if (count($this->headers) > 4) {
     $wa = Application::document()->getWebAssetManager();
