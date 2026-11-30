@@ -40,7 +40,7 @@ class RoomOverview extends TableView
     /**
      * Generates column headers for the blocks header row.
      *
-     * @param   bool  $short  true if the block labels should be abbreviated
+     * @param bool $short true if the block labels should be abbreviated
      *
      * @return array[] the blocks of the time grid
      */
@@ -103,9 +103,9 @@ class RoomOverview extends TableView
     /**
      * Readies an item for output.
      *
-     * @param   int       $index  the current iteration number
-     * @param   stdClass  $item   the current item being iterated
-     * @param   array     $options
+     * @param int      $index the current iteration number
+     * @param stdClass $item  the current item being iterated
+     * @param array    $options
      *
      * @return void
      */
@@ -150,8 +150,8 @@ class RoomOverview extends TableView
     /**
      * Generates column headers for the dates header row.
      *
-     * @param   array  $dates  an array of Y-m-d => display formatted dates
-     * @param   int    $blocks
+     * @param array $dates an array of Y-m-d => display formatted dates
+     * @param int   $blocks
      *
      * @return array[]
      */
@@ -159,15 +159,17 @@ class RoomOverview extends TableView
     {
         $class = 'd-md-table-cell ta-center';
         if ($blocksShown = $blocks > 1) {
-            $properties = ['class' => "$class lb-thick"];
-            $title      = '';
+            $nProperties = ['class' => $class];
+            $properties  = ['class' => "$class lb-thick"];
+            $title       = '';
         }
         else {
-            $properties = ['class' => $class, 'scope' => 'col'];
-            $title      = Text::_('ROOM');
+            $properties  = ['class' => $class, 'scope' => 'col'];
+            $nProperties = $properties;
+            $title       = Text::_('ROOM');
         }
 
-        $columns = ['name' => ['properties' => $properties, 'title' => $title, 'type' => 'text']];
+        $columns = ['name' => ['properties' => $nProperties, 'title' => $title, 'type' => 'text']];
 
         if ($blocksShown) {
             $properties['colspan'] = $blocks;
@@ -209,8 +211,8 @@ class RoomOverview extends TableView
     /**
      * Processes an individual list item resolving it to an array of table data values.
      *
-     * @param   int    $blockNo      the block number currently being iterated
-     * @param   array  $instanceIDs  the ids of instances associated with the block & room being iterated
+     * @param int   $blockNo     the block number currently being iterated
+     * @param array $instanceIDs the ids of instances associated with the block & room being iterated
      *
      * @return string an array of property columns with their values
      */
@@ -273,7 +275,7 @@ class RoomOverview extends TableView
     /**
      * Creates a tip for the room being iterated
      *
-     * @param   object  $room  the room to be displayed in the row
+     * @param object $room the room to be displayed in the row
      *
      * @return string
      */
