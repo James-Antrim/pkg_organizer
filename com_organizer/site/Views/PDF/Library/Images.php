@@ -2714,7 +2714,7 @@ trait Images
         $regs = [];
         if (!empty($svgstyle['font'])) {
             if (preg_match('/font-family[\s]*:[\s]*([^\;\"]*)/si', $svgstyle['font'], $regs)) {
-                $fontFamily = $this->fontFamily($regs[1]);
+                $fontFamily = $this->fontFamilyFromString($regs[1]);
             }
             else {
                 $fontFamily = $svgstyle['font-family'];
@@ -2751,7 +2751,7 @@ trait Images
             }
         }
         else {
-            $fontFamily  = $this->fontFamily($svgstyle['font-family']);
+            $fontFamily  = $this->fontFamilyFromString($svgstyle['font-family']);
             $fontSize    = $svgstyle['font-size'];
             $fontStyle   = $svgstyle['font-style'];
             $fontWeight  = $svgstyle['font-weight'];

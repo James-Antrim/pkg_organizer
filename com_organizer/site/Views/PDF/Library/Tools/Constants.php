@@ -404,22 +404,22 @@ trait Constants
 #region /////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////FONTS
 
 
-    public const COURIER = 'courier', CURRENT_FAMILY = '', HELVETICA = 'helvetica', TIMES = 'times';
+    public const COURIER = 'courier', CURRENT_FAMILY = '', HELVETICA = 'helvetica', SYMBOL = 'symbol', TIMES = 'times', ZAPFDINGBATS = 'zapfdingbats';
     public const CORE_FONTS = [
-        self::COURIER   => 'Courier',
-        'courierB'      => 'Courier-Bold',
-        'courierI'      => 'Courier-Oblique',
-        'courierBI'     => 'Courier-BoldOblique',
-        self::HELVETICA => 'Helvetica',
-        'helveticaB'    => 'Helvetica-Bold',
-        'helveticaI'    => 'Helvetica-Oblique',
-        'helveticaBI'   => 'Helvetica-BoldOblique',
-        self::TIMES     => 'Times-Roman',
-        'timesB'        => 'Times-Bold',
-        'timesI'        => 'Times-Italic',
-        'timesBI'       => 'Times-BoldItalic',
-        'symbol'        => 'Symbol',
-        'zapfdingbats'  => 'ZapfDingbats'
+        self::COURIER      => 'Courier',
+        'courierB'         => 'Courier-Bold',
+        'courierI'         => 'Courier-Oblique',
+        'courierBI'        => 'Courier-BoldOblique',
+        self::HELVETICA    => 'Helvetica',
+        'helveticaB'       => 'Helvetica-Bold',
+        'helveticaI'       => 'Helvetica-Oblique',
+        'helveticaBI'      => 'Helvetica-BoldOblique',
+        self::SYMBOL       => 'Symbol',
+        self::TIMES        => 'Times-Roman',
+        'timesB'           => 'Times-Bold',
+        'timesI'           => 'Times-Italic',
+        'timesBI'          => 'Times-BoldItalic',
+        self::ZAPFDINGBATS => 'ZapfDingbats'
     ];
 
     public const DEFAULT_FONT = self::HELVETICA;

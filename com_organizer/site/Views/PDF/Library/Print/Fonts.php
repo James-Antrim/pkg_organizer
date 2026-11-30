@@ -17,12 +17,14 @@ use THM\Organizer\Adapters\Application;
 /** Unicode data and font methods. */
 trait Fonts
 {
-
+#region //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////DONE
     /** List of fonts used on form fields (fontname => fontKey) */
     protected array $annotationFonts = [];
 
     /** Current font configuration */
     protected array $currentFont = [];
+
+    protected string $defaultMonospaceFont = self::COURIER;
 
     /** Current font ascent (distance between font top and baseline) */
     protected float $fontAscent;
@@ -61,11 +63,19 @@ trait Fonts
     /** Current font style.*/
     protected string $fontStyle = '';
 
-    protected bool $fontSubsetting = true;
-
     protected array $footerFont = ['helvetica', '', 8];
 
     protected array $headerFont = [self::DEFAULT_FONT, '', 10];
+
+    /**
+     * Convert a relative font measure into absolute value.
+     * @param int $relativeMeasure
+     * @return float
+     */
+    public function absoluteFontMeasure(int $relativeMeasure): float
+    {
+        return $relativeMeasure * $this->fontSize / 1000;
+    }
 
     /**
      * Imports a core font and makes it available.
@@ -77,7 +87,6 @@ trait Fonts
     public function addFont(string $family, string $style = ''): array
     {
         $family = $family ?: $this->fontFamily;
-        $subset = $this->fontSubsetting;
 
         // Move implicit styles to $style
         if (str_ends_with($family, strtolower(self::ITALIC))) {
@@ -155,13 +164,45 @@ trait Fonts
         return $return;
     }
 
+    /** Append fonts. */
+    protected function appendFonts(): void
+    {
+        foreach ($this->encodingDeltas as $diff) {
+            $this->appendObject();
+            $this->append("<< /Type /Encoding /BaseEncoding /WinAnsiEncoding /Differences [$diff] >>\nendobj");
+        }
+        foreach ($this->fontKeys as $k) {
+            //Font objects
+            $font = $this->fontBuffer($k);
+
+            // standard core font
+            $out = $this->objectCommand($this->fontObjectIDs[$k]) . "\n";
+            $out .= '<</Type /Font';
+            $out .= ' /Subtype /Type1';
+            $out .= ' /BaseFont /' . $font['name'];
+            $out .= ' /Name /F' . $font['i'];
+
+            $name = strtolower($font['name']);
+            if ($name !== self::SYMBOL and $name !== self::ZAPFDINGBATS) {
+                $out .= ' /Encoding /WinAnsiEncoding';
+            }
+
+            // Add default font for annotations
+            if ($k === self::HELVETICA) {
+                $this->annotationFonts[$k] = $font['i'];
+            }
+
+            $out .= ' >>';
+            $out .= "\n" . 'endobj';
+            $this->append($out);
+        }
+    }
+
     /**
      * Sets the current font used to print character strings.
      * @param string     $family
      * @param string     $style
      * @param float|null $size   points, default current
-     * @param string     $file
-     * @param mixed      $subset if true embed only a subset of the font (stores only the information related to the used characters); if false embed full font; if 'default' uses the default value set using setFontSubsetting(). This option is valid only for TrueTypeUnicode fonts. If you want to enable users to change the document, set this parameter to false. If you subset the font, the person who receives your PDF would need to have your same font in order to make changes to your PDF. The file size of the PDF would also be smaller because you are embedding only part of a font.
      * @param bool       $append appends the command to the document, defaults to true
      * @see    self::CORE_FONTS, addFont(), self::FONT_STYLES, fontSize()
      */
@@ -181,6 +222,23 @@ trait Fonts
 
         $this->currentFont = $this->fontBuffer($font['fontKey']);
         $this->fontSize($size, $append);
+    }
+
+    /**
+     * Return the font ascent value.
+     * @param string $name
+     * @param string $style
+     * @param float  $size (points)
+     * @return float
+     */
+    public function fontAscent(string $name, string $style = '', float $size = 0): float
+    {
+        $keys   = $this->addFont($name, $style);
+        $buffer = $this->fontBuffer($keys['fontKey']);
+        $ascent = $buffer['settings']['Descent'] ?? false;
+        $ascent = ($ascent and $ascent > 0) ? $ascent * $size / 1000 : 1.219 * 0.76 * $size;
+
+        return ($ascent / $this->factor);
     }
 
     /**
@@ -208,11 +266,37 @@ trait Fonts
     }
 
     /**
+     * Return the font descent value.
+     * @param string $name
+     * @param string $style
+     * @param float  $size (points)
+     * @return float
+     */
+    public function fontDescent(string $name, string $style = '', float $size = 0): float
+    {
+        $keys    = $this->addFont($name, $style);
+        $buffer  = $this->fontBuffer($keys['fontKey']);
+        $descent = $buffer['settings']['Descent'] ?? false;
+        $descent = ($descent and $descent <= 0) ? -$descent * $size / 1000 : 1.219 * 0.24 * $size;
+
+        return ($descent / $this->factor);
+    }
+
+    /**
+     * Returns the current font family name.
+     * @return string
+     */
+    public function fontFamily(): string
+    {
+        return $this->fontFamily;
+    }
+
+    /**
      * Returns the first valid font family name from a (potentially) comma-separated list of fonts in a string.
      * @param string $fonts property string containing font family names
      * @return string
      */
-    public function fontFamily(string $fonts = ''): string
+    public function fontFamilyFromString(string $fonts = ''): string
     {
         // Remove spaces and symbols
         $fonts = preg_replace('/[^a-z0-9_,]/', '', strtolower($fonts));
@@ -226,7 +310,7 @@ trait Fonts
             $font = preg_replace('/regular$/', '', $font);
             $font = preg_replace('/italic$/', 'I', $font);
             $font = preg_replace('/oblique$/', 'I', $font);
-            $font = preg_replace('/bold([I]?)$/', 'B\\1', $font);
+            $font = preg_replace('/bold(I?)$/', 'B\\1', $font);
 
             // Replace common family names and core fonts
             $pattern     = ['/^serif|^cursive|^fantasy|^timesnewroman/', '/^sansserif/', '/^monospace/'];
@@ -409,353 +493,50 @@ trait Fonts
         }
     }
 
-/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////PROCESSED
-
-
-    /**
-     * Output fonts.
-     * @author Nicola Asuni
-     */
-    protected function appendFonts(): void
-    {
-        foreach ($this->encodingDeltas as $diff) {
-            $this->appendObject();
-            $this->append("<< /Type /Encoding /BaseEncoding /WinAnsiEncoding /Differences [$diff] >>\nendobj");
-        }
-        $nf = $this->objectNumber;
-        foreach ($this->fontKeys as $k) {
-            //Font objects
-            $font = $this->fontBuffer($k);
-            $type = $font['type'];
-            $name = $font['name'];
-            if ($type == 'core') {
-                // standard core font
-                $out = $this->objectCommand($this->fontObjectIDs[$k]) . "\n";
-                $out .= '<</Type /Font';
-                $out .= ' /Subtype /Type1';
-                $out .= ' /BaseFont /' . $name;
-                $out .= ' /Name /F' . $font['i'];
-                if ((strtolower($name) != 'symbol') and (strtolower($name) != 'zapfdingbats')) {
-                    $out .= ' /Encoding /WinAnsiEncoding';
-                }
-                if ($k == 'helvetica') {
-                    // add default font for annotations
-                    $this->annotationFonts[$k] = $font['i'];
-                }
-                $out .= ' >>';
-                $out .= "\n" . 'endobj';
-                $this->append($out);
-            }
-            else {
-                // additional types
-                $mtd = '_put' . strtolower($type);
-                if (!method_exists($this, $mtd)) {
-                    $this->Error('Unsupported font type: ' . $type);
-                }
-                $this->$mtd($font);
-            }
-        }
-    }
-
-
-    /**
-     * Default monospace font.
-     */
-    protected $default_monospaced_font = 'courier';
-
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////UNPROCESSED
-
-
-    /**
-     * Return fonts path
-     * @return string
-     * @public static
-     */
-    public static function _getfontpath()
-    {
-        if (!defined('K_PATH_FONTS') and is_dir($fdir = realpath(dirname(__FILE__) . '/../fonts'))) {
-            if (substr($fdir, -1) != '/') {
-                $fdir .= '/';
-            }
-            define('K_PATH_FONTS', $fdir);
-        }
-        return defined('K_PATH_FONTS') ? K_PATH_FONTS : '';
-    }
-
-    /**
-     * Outputs font widths
-     * @param array $font      font data
-     * @param int   $cidoffset offset for CID values
-     * @return string PDF command string for font widths
-     * @author Nicola Asuni
-     */
-    public static function _putfontwidths($font, $cidoffset = 0)
-    {
-        ksort($font['characterWidths']);
-        $rangeid   = 0;
-        $range     = [];
-        $prevcid   = -2;
-        $prevwidth = -1;
-        $interval  = false;
-        // for each character
-        foreach ($font['characterWidths'] as $cid => $width) {
-            $cid -= $cidoffset;
-            if ($width != $font['defaultWidth']) {
-                if ($cid == ($prevcid + 1)) {
-                    // consecutive CID
-                    if ($width == $prevwidth) {
-                        if ($width == $range[$rangeid][0]) {
-                            $range[$rangeid][] = $width;
-                        }
-                        else {
-                            array_pop($range[$rangeid]);
-                            // new range
-                            $rangeid           = $prevcid;
-                            $range[$rangeid]   = [];
-                            $range[$rangeid][] = $prevwidth;
-                            $range[$rangeid][] = $width;
-                        }
-                        $interval                    = true;
-                        $range[$rangeid]['interval'] = true;
-                    }
-                    else {
-                        if ($interval) {
-                            // new range
-                            $rangeid           = $cid;
-                            $range[$rangeid]   = [];
-                            $range[$rangeid][] = $width;
-                        }
-                        else {
-                            $range[$rangeid][] = $width;
-                        }
-                        $interval = false;
-                    }
-                }
-                else {
-                    // new range
-                    $rangeid           = $cid;
-                    $range[$rangeid]   = [];
-                    $range[$rangeid][] = $width;
-                    $interval          = false;
-                }
-                $prevcid   = $cid;
-                $prevwidth = $width;
-            }
-        }
-        // optimize ranges
-        $prevk   = -1;
-        $nextk   = -1;
-        $prevint = false;
-        foreach ($range as $k => $ws) {
-            $cws = count($ws);
-            if (($k == $nextk) and (!$prevint) and ((!isset($ws['interval'])) or ($cws < 4))) {
-                if (isset($range[$k]['interval'])) {
-                    unset($range[$k]['interval']);
-                }
-                $range[$prevk] = array_merge($range[$prevk], $range[$k]);
-                unset($range[$k]);
-            }
-            else {
-                $prevk = $k;
-            }
-            $nextk = $k + $cws;
-            if (isset($ws['interval'])) {
-                if ($cws > 3) {
-                    $prevint = true;
-                }
-                else {
-                    $prevint = false;
-                }
-                if (isset($range[$k]['interval'])) {
-                    unset($range[$k]['interval']);
-                }
-                --$nextk;
-            }
-            else {
-                $prevint = false;
-            }
-        }
-        // output data
-        $w = '';
-        foreach ($range as $k => $ws) {
-            if (count(array_count_values($ws)) == 1) {
-                // interval mode is more compact
-                $w .= ' ' . $k . ' ' . ($k + count($ws) - 1) . ' ' . $ws[0];
-            }
-            else {
-                // range mode
-                $w .= ' ' . $k . ' [ ' . implode(' ', $ws) . ' ]';
-            }
-        }
-        return '/W [' . $w . ' ]';
-    }
-
-    /**
-     * Convert a relative font measure into absolute value.
-     * @param int $s Font measure.
-     * @return float Absolute measure.
-     */
-    public function getAbsFontMeasure($s)
-    {
-        return ($s * $this->fontSize / 1000);
-    }
-
-    /**
-     * Return the font ascent value.
-     * @param string $font  font name
-     * @param string $style font style
-     * @param float  $size  The size (in points)
-     * @return int font ascent
-     * @author Nicola Asuni
-     */
-    public function getFontAscent($font, $style = '', $size = 0)
-    {
-        $fontdata = $this->addFont($font, $style);
-        $fontinfo = $this->fontBuffer($fontdata['fontKey']);
-        if (isset($fontinfo['settings']['Ascent']) and ($fontinfo['settings']['Ascent'] > 0)) {
-            $ascent = ($fontinfo['settings']['Ascent'] * $size / 1000);
-        }
-        else {
-            $ascent = 1.219 * 0.76 * $size;
-        }
-        return ($ascent / $this->factor);
-    }
+#endregion
+#region ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////UNUSED
 
     /**
      * Returns the bounding box of the current font in user units.
      * @return array
      */
-    public function getFontBBox()
+    public function fontBoundingBox(): array
     {
-        $fbbox = [];
-        if (isset($this->currentFont['settings']['FontBBox'])) {
-            $tmpbbox = explode(' ', substr($this->currentFont['settings']['FontBBox'], 1, -1));
-            $fbbox   = array_map([$this, 'getAbsFontMeasure'], $tmpbbox);
+        $settings = $this->currentFont['settings'];
+        if (isset($settings['FontBBox'])) {
+            $bBox = explode(' ', substr($settings['FontBBox'], 1, -1));
+
+            return array_map([$this, 'absoluteFontMeasure'], $bBox);
+        }
+
+        // Find max width
+        if (isset($settings['MaxWidth'])) {
+            $maxWidth = $this->absoluteFontMeasure(intval($settings['MaxWidth']));
         }
         else {
-            // Find max width
-            if (isset($this->currentFont['settings']['MaxWidth'])) {
-                $maxw = $this->getAbsFontMeasure(intval($this->currentFont['settings']['MaxWidth']));
+            $maxWidth = 0;
+            if (isset($settings['MissingWidth'])) {
+                $maxWidth = max($maxWidth, $settings['MissingWidth']);
             }
-            else {
-                $maxw = 0;
-                if (isset($this->currentFont['settings']['MissingWidth'])) {
-                    $maxw = max($maxw, $this->currentFont['settings']['MissingWidth']);
-                }
-                if (isset($this->currentFont['settings']['AvgWidth'])) {
-                    $maxw = max($maxw, $this->currentFont['settings']['AvgWidth']);
-                }
-                if (isset($this->currentFont['defaultWidth'])) {
-                    $maxw = max($maxw, $this->currentFont['defaultWidth']);
-                }
-                foreach ($this->currentFont['characterWidths'] as $w) {
-                    $maxw = max($maxw, $w);
-                }
-                if ($maxw == 0) {
-                    $maxw = 600;
-                }
-                $maxw = $this->getAbsFontMeasure($maxw);
+            if (isset($settings['AvgWidth'])) {
+                $maxWidth = max($maxWidth, $settings['AvgWidth']);
             }
-            $fbbox = array(0, (0 - $this->fontDescent), $maxw, $this->fontAscent);
-        }
-        return $fbbox;
-    }
-
-    /**
-     * Return the font descent value
-     * @param string $font  font name
-     * @param string $style font style
-     * @param float  $size  The size (in points)
-     * @return int font descent
-     * @author Nicola Asuni
-     */
-    public function getFontDescent($font, $style = '', $size = 0)
-    {
-        $fontdata = $this->addFont($font, $style);
-        $fontinfo = $this->fontBuffer($fontdata['fontKey']);
-        if (isset($fontinfo['settings']['Descent']) and ($fontinfo['settings']['Descent'] <= 0)) {
-            $descent = (-$fontinfo['settings']['Descent'] * $size / 1000);
-        }
-        else {
-            $descent = (1.219 * 0.24 * $size);
-        }
-        return ($descent / $this->factor);
-    }
-
-    /**
-     * Returns the current font family name.
-     * @return string current font family name
-     */
-    public function getFontFamily()
-    {
-        return $this->fontFamily;
-    }
-
-    /**
-     * Return the default option for font subsetting.
-     * @return bool default font subsetting state.
-     * @author Nicola Asuni
-     */
-    public function getFontSubsetting()
-    {
-        return $this->fontSubsetting;
-    }
-
-    /**
-     * Return font full path
-     * @param string $file    Font file name.
-     * @param string $fontdir Font directory (set to false fto search on default directories)
-     * @return string Font full path or empty string
-     * @author Nicola Asuni
-     * @since  6.0.025
-     * @public static
-     */
-    public static function getFontFullPath($file, $fontdir = false)
-    {
-        $fontfile = '';
-        // search files on various directories
-        if (($fontdir !== false) and @TCPDF_STATIC::file_exists($fontdir . $file)) {
-            $fontfile = $fontdir . $file;
-        }
-        elseif (@TCPDF_STATIC::file_exists(self::_getfontpath() . $file)) {
-            $fontfile = self::_getfontpath() . $file;
-        }
-        elseif (@TCPDF_STATIC::file_exists($file)) {
-            $fontfile = $file;
-        }
-        return $fontfile;
-    }
-
-    /**
-     * Enable or disable default option for font subsetting.
-     * @param bool $enable if true enable font subsetting by default.
-     * @author Nicola Asuni
-     */
-    public function setFontSubsetting($enable = true)
-    {
-        $this->fontSubsetting = $enable ? true : false;
-    }
-
-    /**
-     * Update the CIDToGIDMap string with a new value.
-     * @param string $map CIDToGIDMap.
-     * @param int    $cid CID value.
-     * @param int    $gid GID value.
-     * @return string CIDToGIDMap.
-     * @author Nicola Asuni
-     * @since  5.9.123 (2011-09-29)
-     * @public static
-     */
-    public static function updateCIDtoGIDmap($map, $cid, $gid)
-    {
-        if (($cid >= 0) and ($cid <= 0xFFFF) and ($gid >= 0)) {
-            if ($gid > 0xFFFF) {
-                $gid -= 0x10000;
+            if (isset($this->currentFont['defaultWidth'])) {
+                $maxWidth = max($maxWidth, $this->currentFont['defaultWidth']);
             }
-            $map[($cid * 2)]       = chr($gid >> 8);
-            $map[(($cid * 2) + 1)] = chr($gid & 0xFF);
+            foreach ($this->currentFont['characterWidths'] as $width) {
+                $maxWidth = max($maxWidth, $width);
+            }
+            if (!$maxWidth) {
+                $maxWidth = 600;
+            }
+            $maxWidth = $this->absoluteFontMeasure($maxWidth);
         }
-        return $map;
+
+        return array(0, (0 - $this->fontDescent), $maxWidth, $this->fontAscent);
     }
+
+#endregion
+#region ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////UNPROCESSED
+#endregion
 }

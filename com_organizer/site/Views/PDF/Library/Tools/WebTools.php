@@ -1077,8 +1077,8 @@ trait WebTools
         $curfontname      = $this->fontFamily;
         $curfontstyle     = $this->fontStyle;
         $curfontsize      = $this->fontSizePT;
-        $curfontascent    = $this->getFontAscent($curfontname, $curfontstyle, $curfontsize);
-        $curfontdescent   = $this->getFontDescent($curfontname, $curfontstyle, $curfontsize);
+        $curfontascent    = $this->fontAscent($curfontname, $curfontstyle, $curfontsize);
+        $curfontdescent   = $this->fontDescent($curfontname, $curfontstyle, $curfontsize);
         $curfontstretcing = $this->fontStretching;
         $curfonttracking  = $this->fontSpacing;
         $this->newLine    = true;
@@ -1379,8 +1379,8 @@ trait WebTools
                     $fontname    = (isset($dom[$key]['fontname']) ? $dom[$key]['fontname'] : $curfontname);
                     $fontstyle   = (isset($dom[$key]['fontstyle']) ? $dom[$key]['fontstyle'] : $curfontstyle);
                     $fontsize    = (isset($dom[$key]['fontSize']) ? $dom[$key]['fontSize'] : $curfontsize);
-                    $fontascent  = $this->getFontAscent($fontname, $fontstyle, $fontsize);
-                    $fontdescent = $this->getFontDescent($fontname, $fontstyle, $fontsize);
+                    $fontascent  = $this->fontAscent($fontname, $fontstyle, $fontsize);
+                    $fontdescent = $this->fontDescent($fontname, $fontstyle, $fontsize);
                     if (($fontname != $curfontname) or ($fontstyle != $curfontstyle) or ($fontsize != $curfontsize)
                         or ($this->cellHeightRatio != $dom[$key]['line-height'])
                         or ($dom[$key]['tag'] and $dom[$key]['opening'] and ($dom[$key]['value'] == 'li'))) {
@@ -2200,8 +2200,8 @@ trait WebTools
                     $this->font($curfontname, $curfontstyle, $curfontsize);
                     $this->resetLastH();
                     if (is_numeric($pfontsize) and ($pfontsize > 0) and is_numeric($curfontsize) and ($curfontsize > 0) and ($pfontsize != $curfontsize)) {
-                        $pfontascent    = $this->getFontAscent($pfontname, $pfontstyle, $pfontsize);
-                        $pfontdescent   = $this->getFontDescent($pfontname, $pfontstyle, $pfontsize);
+                        $pfontascent    = $this->fontAscent($pfontname, $pfontstyle, $pfontsize);
+                        $pfontdescent   = $this->fontDescent($pfontname, $pfontstyle, $pfontsize);
                         $this->y        += ($this->cellHeight(($pfontsize - $curfontsize) / $this->factor) + $pfontascent - $curfontascent - $pfontdescent + $curfontdescent) / 2;
                         $minstartliney  = min($this->y, $minstartliney);
                         $maxbottomliney = max(($this->y + $this->cellHeight($pfontsize / $this->factor)), $maxbottomliney);
@@ -2807,7 +2807,7 @@ trait WebTools
                     }
                     case 'B':
                     {
-                        $this->y = $this->imageRBY - ($this->cellHeight($tag['fontSize'] / $this->factor) - ($this->getFontDescent($tag['fontname'], $tag['fontstyle'], $tag['fontSize']) * $this->cellHeightRatio));
+                        $this->y = $this->imageRBY - ($this->cellHeight($tag['fontSize'] / $this->factor) - ($this->fontDescent($tag['fontname'], $tag['fontstyle'], $tag['fontSize']) * $this->cellHeightRatio));
                         break;
                     }
                 }
@@ -4161,7 +4161,7 @@ trait WebTools
                         }
                         // font family
                         if (isset($dom[$key]['style']['font-family'])) {
-                            $dom[$key]['fontname'] = $this->fontFamily($dom[$key]['style']['font-family']);
+                            $dom[$key]['fontname'] = $this->fontFamilyFromString($dom[$key]['style']['font-family']);
                         }
                         // list-style-type
                         if (isset($dom[$key]['style']['list-style-type'])) {
@@ -4450,7 +4450,7 @@ trait WebTools
                     if ($dom[$key]['value'] == 'font') {
                         // font family
                         if (isset($dom[$key]['attribute']['face'])) {
-                            $dom[$key]['fontname'] = $this->fontFamily($dom[$key]['attribute']['face']);
+                            $dom[$key]['fontname'] = $this->fontFamilyFromString($dom[$key]['attribute']['face']);
                         }
                         // font size
                         if (isset($dom[$key]['attribute']['size'])) {
@@ -4496,7 +4496,7 @@ trait WebTools
                         $dom[$key]['fontstyle'] = $this->linkStyle;
                     }
                     if (($dom[$key]['value'] == 'pre') or ($dom[$key]['value'] == 'tt')) {
-                        $dom[$key]['fontname'] = $this->default_monospaced_font;
+                        $dom[$key]['fontname'] = $this->defaultMonospaceFont;
                     }
                     if (!empty($dom[$key]['value']) and ($dom[$key]['value'][0] == 'h') and (intval($dom[$key]['value'][1]) > 0) and (intval($dom[$key]['value'][1]) < 7)) {
                         // headings h1, h2, h3, h4, h5, h6
@@ -5516,7 +5516,7 @@ trait WebTools
         // build appearance stream
         $popt['ap']                = [];
         $popt['ap']['n']           = [];
-        $fx                        = ((($width - $this->getAbsFontMeasure($tmpfont['characterWidths'][108])) / 2) * $this->factor);
+        $fx                        = ((($width - $this->absoluteFontMeasure($tmpfont['characterWidths'][108])) / 2) * $this->factor);
         $fy                        = (($width - ((($tmpfont['settings']['Ascent'] - $tmpfont['settings']['Descent']) * $this->fontSizePT / 1000) / $this->factor)) * $this->factor);
         $popt['ap']['n'][$onvalue] = sprintf('q %s BT /F%d %F Tf %F %F Td (' . chr(108) . ') Tj ET Q', $this->textColor, $tmpfont['i'], $this->fontSizePT, $fx, $fy);
         $popt['ap']['n']['Off']    = sprintf('q %s BT /F%d %F Tf %F %F Td (' . chr(109) . ') Tj ET Q', $this->textColor, $tmpfont['i'], $this->fontSizePT, $fx, $fy);
@@ -5757,7 +5757,7 @@ trait WebTools
         // build appearance stream
         $popt['ap']             = [];
         $popt['ap']['n']        = [];
-        $fx                     = ((($width - $this->getAbsFontMeasure($tmpfont['characterWidths'][110])) / 2) * $this->factor);
+        $fx                     = ((($width - $this->absoluteFontMeasure($tmpfont['characterWidths'][110])) / 2) * $this->factor);
         $fy                     = (($width - ((($tmpfont['settings']['Ascent'] - $tmpfont['settings']['Descent']) * $this->fontSizePT / 1000) / $this->factor)) * $this->factor);
         $popt['ap']['n']['Yes'] = sprintf('q %s BT /F%d %F Tf %F %F Td (' . chr(110) . ') Tj ET Q', $this->textColor, $tmpfont['i'], $this->fontSizePT, $fx, $fy);
         $popt['ap']['n']['Off'] = sprintf('q %s BT /F%d %F Tf %F %F Td (' . chr(111) . ') Tj ET Q', $this->textColor, $tmpfont['i'], $this->fontSizePT, $fx, $fy);

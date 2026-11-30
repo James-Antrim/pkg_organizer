@@ -85,7 +85,7 @@ abstract class ListLayout extends BaseLayout
             $header = $this->headers[$column];
 
             if ($header >= '0' and $header < '256') {
-                $font   = $view->getFontFamily();
+                $font   = $view->fontFamily();
                 $header = (int) $header;
                 $view->font('zapfdingbats');
                 $view->renderCell($this->widths[$column], 7, $view->unicodeCharacter($header), $view::CENTER, $border, 1);

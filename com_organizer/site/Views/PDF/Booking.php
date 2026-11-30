@@ -67,7 +67,7 @@ class Booking extends ListView
             $this->lineStyle(['width' => $pageWidth, 'color' => $this->footerLineColor]);
             $this->x($this->originalLeftMargin);
 
-            $pageFont = $this->getFontFamily();
+            $pageFont = $this->fontFamily();
             $this->font('zapfdingbats');
             $this->renderCell(3, 0, $this->unicodeCharacter(51), self::LEFT, self::TOP);
             $this->font($pageFont);

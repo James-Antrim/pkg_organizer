@@ -63,7 +63,7 @@ trait TOCs
         $page_fill_end   = false;
         $currentColumn   = $this->currentColumn;
         if (StaticMethods::empty_string($numbersfont)) {
-            $numbersfont = $this->default_monospaced_font;
+            $numbersfont = $this->defaultMonospaceFont;
         }
         if (StaticMethods::empty_string($filler)) {
             $filler = ' ';

@@ -1911,7 +1911,7 @@ class PDF
         else {
             $w = 600;
         }
-        return $this->getAbsFontMeasure($w);
+        return $this->absoluteFontMeasure($w);
     }
 
     /**
@@ -5842,7 +5842,7 @@ class PDF
      */
     public function setDefaultMonospacedFont($font)
     {
-        $this->default_monospaced_font = $font;
+        $this->defaultMonospaceFont = $font;
     }
 
     /**
@@ -6000,12 +6000,12 @@ class PDF
         $fbbox = [];
         if (isset($this->CurrentFont['settings']['FontBBox'])) {
             $tmpbbox = explode(' ', substr($this->CurrentFont['settings']['FontBBox'], 1, -1));
-            $fbbox   = array_map(array($this, 'getAbsFontMeasure'), $tmpbbox);
+            $fbbox   = array_map([$this, 'absoluteFontMeasure'], $tmpbbox);
         }
         else {
             // Find max width
             if (isset($this->CurrentFont['settings']['MaxWidth'])) {
-                $maxw = $this->getAbsFontMeasure(intval($this->CurrentFont['settings']['MaxWidth']));
+                $maxw = $this->absoluteFontMeasure(intval($this->CurrentFont['settings']['MaxWidth']));
             }
             else {
                 $maxw = 0;
@@ -6024,22 +6024,11 @@ class PDF
                 if ($maxw == 0) {
                     $maxw = 600;
                 }
-                $maxw = $this->getAbsFontMeasure($maxw);
+                $maxw = $this->absoluteFontMeasure($maxw);
             }
             $fbbox = array(0, (0 - $this->FontDescent), $maxw, $this->FontAscent);
         }
         return $fbbox;
-    }
-
-    /**
-     * Convert a relative font measure into absolute value.
-     * @param int $s Font measure.
-     * @return float Absolute measure.
-     * @since 5.9.186 (2012-09-13)
-     */
-    public function getAbsFontMeasure($s)
-    {
-        return ($s * $this->fontSize / 1000);
     }
 #endregion
 }
