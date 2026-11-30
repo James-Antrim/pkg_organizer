@@ -5516,8 +5516,8 @@ trait WebTools
         // build appearance stream
         $popt['ap']                = [];
         $popt['ap']['n']           = [];
-        $fx                        = ((($width - $this->getAbsFontMeasure($tmpfont['cw'][108])) / 2) * $this->factor);
-        $fy                        = (($width - ((($tmpfont['desc']['Ascent'] - $tmpfont['desc']['Descent']) * $this->fontSizePT / 1000) / $this->factor)) * $this->factor);
+        $fx                        = ((($width - $this->getAbsFontMeasure($tmpfont['characterWidths'][108])) / 2) * $this->factor);
+        $fy                        = (($width - ((($tmpfont['settings']['Ascent'] - $tmpfont['settings']['Descent']) * $this->fontSizePT / 1000) / $this->factor)) * $this->factor);
         $popt['ap']['n'][$onvalue] = sprintf('q %s BT /F%d %F Tf %F %F Td (' . chr(108) . ') Tj ET Q', $this->textColor, $tmpfont['i'], $this->fontSizePT, $fx, $fy);
         $popt['ap']['n']['Off']    = sprintf('q %s BT /F%d %F Tf %F %F Td (' . chr(109) . ') Tj ET Q', $this->textColor, $tmpfont['i'], $this->fontSizePT, $fx, $fy);
         if (!isset($popt['mk'])) {
@@ -5757,8 +5757,8 @@ trait WebTools
         // build appearance stream
         $popt['ap']             = [];
         $popt['ap']['n']        = [];
-        $fx                     = ((($width - $this->getAbsFontMeasure($tmpfont['cw'][110])) / 2) * $this->factor);
-        $fy                     = (($width - ((($tmpfont['desc']['Ascent'] - $tmpfont['desc']['Descent']) * $this->fontSizePT / 1000) / $this->factor)) * $this->factor);
+        $fx                     = ((($width - $this->getAbsFontMeasure($tmpfont['characterWidths'][110])) / 2) * $this->factor);
+        $fy                     = (($width - ((($tmpfont['settings']['Ascent'] - $tmpfont['settings']['Descent']) * $this->fontSizePT / 1000) / $this->factor)) * $this->factor);
         $popt['ap']['n']['Yes'] = sprintf('q %s BT /F%d %F Tf %F %F Td (' . chr(110) . ') Tj ET Q', $this->textColor, $tmpfont['i'], $this->fontSizePT, $fx, $fy);
         $popt['ap']['n']['Off'] = sprintf('q %s BT /F%d %F Tf %F %F Td (' . chr(111) . ') Tj ET Q', $this->textColor, $tmpfont['i'], $this->fontSizePT, $fx, $fy);
         // merge options

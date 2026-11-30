@@ -912,11 +912,11 @@ trait Images
             }
             else {
                 // store current width
-                $oldw = $width;
+                $oldWidth = $width;
                 // calculate new width
                 $width = $height * $pixw / $pixh;
                 // width difference
-                $wdiff = ($oldw - $width);
+                $wdiff = ($oldWidth - $width);
                 // horizontal alignment
                 switch (strtoupper($fitbox[0])) {
                     case 'C':

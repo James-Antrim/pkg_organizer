@@ -508,7 +508,7 @@ class PDF
             $currentFont   = $this->fontFamily;
             $currentStyle  = $this->fontStyle;
             $currentSizePT = $this->fontSizePT;
-            $this->font($font, $fontStyle, $fontSize, '', 'default', false);
+            $this->font($font, $fontStyle, $fontSize, false);
         }
 
         $characters = $this->utf8ArrayToLatin1Array($characters);
@@ -523,7 +523,7 @@ class PDF
 
         // Restore previous font
         if ($font) {
-            $this->font($currentFont, $currentStyle, $currentSizePT, '', 'default', false);
+            $this->font($currentFont, $currentStyle, $currentSizePT, false);
         }
 
         return $asArray ? $widths : $sum;
@@ -1897,16 +1897,16 @@ class PDF
             // SHY character will not be printed
             return (0);
         }
-        if (isset($this->currentFont['cw'][intval($char)])) {
-            $w = $this->currentFont['cw'][intval($char)];
+        if (isset($this->currentFont['characterWidths'][intval($char)])) {
+            $w = $this->currentFont['characterWidths'][intval($char)];
         }
-        elseif (isset($this->currentFont['dw'])) {
+        elseif (isset($this->currentFont['defaultWidth'])) {
             // default width
-            $w = $this->currentFont['dw'];
+            $w = $this->currentFont['defaultWidth'];
         }
-        elseif (isset($this->currentFont['cw'][32])) {
+        elseif (isset($this->currentFont['characterWidths'][32])) {
             // default width
-            $w = $this->currentFont['cw'][32];
+            $w = $this->currentFont['characterWidths'][32];
         }
         else {
             $w = 600;
@@ -4168,9 +4168,9 @@ class PDF
         $type  = str_replace('D', 'F,R', $type);
         $crops = explode(',', strtoupper($type));
         // remove duplicates
-        $crops = array_unique($crops);
-        $dw    = ($w / 4); // horizontal space to leave before the intersection point
-        $dh    = ($h / 4); // vertical space to leave before the intersection point
+        $crops       = array_unique($crops);
+        $widthDelta  = ($w / 4); // horizontal space to leave before the intersection point
+        $heightDelta = ($h / 4); // vertical space to leave before the intersection point
         foreach ($crops as $crop) {
             switch ($crop) {
                 case 'T':
@@ -4179,14 +4179,14 @@ class PDF
                     $x1 = $x;
                     $y1 = ($y - $h);
                     $x2 = $x;
-                    $y2 = ($y - $dh);
+                    $y2 = ($y - $heightDelta);
                     break;
                 }
                 case 'F':
                 case 'BOTTOM':
                 {
                     $x1 = $x;
-                    $y1 = ($y + $dh);
+                    $y1 = ($y + $heightDelta);
                     $x2 = $x;
                     $y2 = ($y + $h);
                     break;
@@ -4196,14 +4196,14 @@ class PDF
                 {
                     $x1 = ($x - $w);
                     $y1 = $y;
-                    $x2 = ($x - $dw);
+                    $x2 = ($x - $widthDelta);
                     $y2 = $y;
                     break;
                 }
                 case 'R':
                 case 'RIGHT':
                 {
-                    $x1 = ($x + $dw);
+                    $x1 = ($x + $widthDelta);
                     $y1 = $y;
                     $x2 = ($x + $w);
                     $y2 = $y;
@@ -5998,27 +5998,27 @@ class PDF
     public function getFontBBox()
     {
         $fbbox = [];
-        if (isset($this->CurrentFont['desc']['FontBBox'])) {
-            $tmpbbox = explode(' ', substr($this->CurrentFont['desc']['FontBBox'], 1, -1));
+        if (isset($this->CurrentFont['settings']['FontBBox'])) {
+            $tmpbbox = explode(' ', substr($this->CurrentFont['settings']['FontBBox'], 1, -1));
             $fbbox   = array_map(array($this, 'getAbsFontMeasure'), $tmpbbox);
         }
         else {
             // Find max width
-            if (isset($this->CurrentFont['desc']['MaxWidth'])) {
-                $maxw = $this->getAbsFontMeasure(intval($this->CurrentFont['desc']['MaxWidth']));
+            if (isset($this->CurrentFont['settings']['MaxWidth'])) {
+                $maxw = $this->getAbsFontMeasure(intval($this->CurrentFont['settings']['MaxWidth']));
             }
             else {
                 $maxw = 0;
-                if (isset($this->CurrentFont['desc']['MissingWidth'])) {
-                    $maxw = max($maxw, $this->CurrentFont['desc']['MissingWidth']);
+                if (isset($this->CurrentFont['settings']['MissingWidth'])) {
+                    $maxw = max($maxw, $this->CurrentFont['settings']['MissingWidth']);
                 }
-                if (isset($this->CurrentFont['desc']['AvgWidth'])) {
-                    $maxw = max($maxw, $this->CurrentFont['desc']['AvgWidth']);
+                if (isset($this->CurrentFont['settings']['AvgWidth'])) {
+                    $maxw = max($maxw, $this->CurrentFont['settings']['AvgWidth']);
                 }
-                if (isset($this->CurrentFont['dw'])) {
-                    $maxw = max($maxw, $this->CurrentFont['dw']);
+                if (isset($this->CurrentFont['defaultWidth'])) {
+                    $maxw = max($maxw, $this->CurrentFont['defaultWidth']);
                 }
-                foreach ($this->CurrentFont['cw'] as $char => $w) {
+                foreach ($this->CurrentFont['characterWidths'] as $w) {
                     $maxw = max($maxw, $w);
                 }
                 if ($maxw == 0) {
@@ -6041,26 +6041,5 @@ class PDF
     {
         return ($s * $this->fontSize / 1000);
     }
-
-    /**
-     * Returns the glyph bounding box of the specified character in the current font in user units.
-     * @param int $char Input character code.
-     * @return false|array array(xMin, yMin, xMax, yMax) or FALSE if not defined.
-     * @since 5.9.186 (2012-09-13)
-     */
-    public function getCharBBox($char)
-    {
-        $c = intval($char);
-        if (isset($this->CurrentFont['cw'][$c])) {
-            // glyph is defined ... use zero width & height for glyphs without outlines
-            $result = array(0, 0, 0, 0);
-            if (isset($this->CurrentFont['cbbox'][$c])) {
-                $result = $this->CurrentFont['cbbox'][$c];
-            }
-            return array_map(array($this, 'getAbsFontMeasure'), $result);
-        }
-        return false;
-    }
-
 #endregion
 }

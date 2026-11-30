@@ -195,7 +195,6 @@ abstract class BaseView extends PDF implements ViewInterface
      *                              row
      *
      * @return int Return the number of cells or 1 for html mode.
-     * @see   cell(), drawColor(),fillColor(), font(), textColor(), lineWidth(), autoPageBreak(), write()
      */
     public function renderMultiCell(
         int    $width,

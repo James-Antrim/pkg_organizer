@@ -68,7 +68,7 @@ trait Headers
         //$this->tableHeader           = $template;
         $this->tableHeaderMargins = $margins;
         $this->newLine            = $newLine;
-        $this->inHeader              = false;
+        $this->inHeader           = false;
     }
 
     /**
