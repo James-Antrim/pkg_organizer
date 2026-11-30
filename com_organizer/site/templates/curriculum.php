@@ -11,7 +11,7 @@
 use THM\Organizer\Adapters\Input;
 
 if (!$componentTemplate = Input::cmd('tmpl') === 'component') {
-    echo $this->title;
+    require_once 'header.php';
 }
 ?>
 <div class="resource-item">
