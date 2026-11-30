@@ -30,8 +30,8 @@ trait Filtered
     /**
      * Sets an access filter for a given resource. Wrapper for uniformity of filter function calls.
      *
-     * @param   DatabaseQuery  $query  the query to modify
-     * @param   string         $alias  the alias for the linking table
+     * @param DatabaseQuery $query the query to modify
+     * @param string        $alias the alias for the linking table
      */
     protected function filterByAccess(DatabaseQuery $query, string $alias, string $access): void
     {
@@ -44,8 +44,8 @@ trait Filtered
     /**
      * Adds a binary value filter clause for the given $query;
      *
-     * @param   DatabaseQuery  $query  the query to modify
-     * @param   string         $name   the attribute whose value to filter against
+     * @param DatabaseQuery $query the query to modify
+     * @param string        $name  the attribute whose value to filter against
      *
      * @return void modifies the query if a binary value was delivered in the request
      */
@@ -69,8 +69,8 @@ trait Filtered
     /**
      * Sets a campus filter for a given resource.
      *
-     * @param   DatabaseQuery  $query  the query to modify
-     * @param   string         $alias  the alias for the linking table
+     * @param DatabaseQuery $query the query to modify
+     * @param string        $alias the alias for the linking table
      */
     protected function filterByCampus(DatabaseQuery $query, string $alias): void
     {
@@ -78,15 +78,15 @@ trait Filtered
             return;
         }
 
-        Campuses::filterBy($query, $alias, (int) $campusID);
+        Campuses::filterBy($query, $alias, [(int) $campusID]);
     }
 
     /**
      * Provides a default method for setting filters based on unique key values.
      *
-     * @param   DatabaseQuery  $query   the query to modify
-     * @param   string         $column  the table column where the id value is stored
-     * @param   string         $field   the field name to look for the id in
+     * @param DatabaseQuery $query  the query to modify
+     * @param string        $column the table column where the id value is stored
+     * @param string        $field  the field name to look for the id in
      *
      * @return void
      */
@@ -122,8 +122,8 @@ trait Filtered
     /**
      * Sets an organization filter for a given resource.
      *
-     * @param   DatabaseQuery  $query  the query to modify
-     * @param   string         $alias  the alias for the linking table
+     * @param DatabaseQuery $query the query to modify
+     * @param string        $alias the alias for the linking table
      */
     protected function filterByOrganizations(DatabaseQuery $query, string $alias): void
     {
@@ -136,7 +136,7 @@ trait Filtered
     /**
      * Filters out form inputs which should not be displayed due to menu settings.
      *
-     * @param   Form  $form  the form to be filtered
+     * @param Form $form the form to be filtered
      *
      * @return void modifies $form
      */
@@ -148,9 +148,9 @@ trait Filtered
     /**
      * Sets the search filter for the query
      *
-     * @param   DatabaseQuery  $query        the query to modify
-     * @param   array          $columnNames  the column names to use in the search
-     * @param   string         $alias        the optional string aliasing the main table name if id search is to be enabled
+     * @param DatabaseQuery $query       the query to modify
+     * @param array         $columnNames the column names to use in the search
+     * @param string        $alias       the optional string aliasing the main table name if id search is to be enabled
      *
      * @return void
      */
@@ -180,8 +180,8 @@ trait Filtered
     /**
      * Adds a date status filter for a given resource.
      *
-     * @param   DatabaseQuery  $query  the query to modify
-     * @param   string         $alias  the column alias
+     * @param DatabaseQuery $query the query to modify
+     * @param string        $alias the column alias
      */
     protected function filterStatus(DatabaseQuery $query, string $alias): void
     {
@@ -215,8 +215,8 @@ trait Filtered
     /**
      * Provides a default method for setting filters for non-unique values
      *
-     * @param   DatabaseQuery  $query         the query to modify
-     * @param   array          $queryColumns  the filter names. names should be synonymous with db column names.
+     * @param DatabaseQuery $query        the query to modify
+     * @param array         $queryColumns the filter names. names should be synonymous with db column names.
      *
      * @return void
      */
@@ -290,8 +290,8 @@ trait Filtered
      * Gets the filter form. Overwrites the parent to have form names analog to the view names in which they are used.
      * Also has enhanced error reporting in the event of failure.
      *
-     * @param   array  $data      data
-     * @param   bool   $loadData  load current data
+     * @param array $data     data
+     * @param bool  $loadData load current data
      *
      * @return  Form|null  the form object or null if the form can't be found
      */
@@ -304,8 +304,7 @@ trait Filtered
 
         try {
             return $this->loadForm($context, $this->filterFormName, $options);
-        }
-        catch (Exception $exception) {
+        } catch (Exception $exception) {
             Application::handleException($exception);
         }
 
@@ -315,7 +314,7 @@ trait Filtered
     /**
      * Checks whether the given value can safely be interpreted as a binary value.
      *
-     * @param   mixed  $value  the value to be checked
+     * @param mixed $value the value to be checked
      *
      * @return bool if the value can be interpreted as a binary integer
      */
