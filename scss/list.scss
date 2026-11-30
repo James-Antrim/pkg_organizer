@@ -22,6 +22,11 @@ table.table {
     }
   }
 
+  th a {
+    color: var(--color-text);
+    text-decoration: none;
+  }
+
   &#RoomOverviewList {
     th, td {
       padding: .75rem .5rem;
