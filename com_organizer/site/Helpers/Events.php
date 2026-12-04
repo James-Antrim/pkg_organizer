@@ -37,9 +37,9 @@ class Events extends Coordinatable implements Schedulable
 
         $nameParts = [DB::qn("n.name_$tag"), "' ('", DB::qn('d.abbreviation'), "' '", DB::qn('p.accredited'), "')'"];
         $program   = [$query->concatenate($nameParts, '') . ' AS ' . DB::qn('program')];
-        $selected  = [DB::qn('c.id'), DB::qn("c.name_$tag", 'category')];
+        $aliased   = DB::qn(["c.name_$tag", 'c.id', 'p.id'], ['category', 'categoryID', 'programID']);
 
-        $query->select(array_merge($selected, $program))
+        $query->select(array_merge($aliased, $program))
             ->from(DB::qn('#__organizer_categories', 'c'))
             ->innerJoin(DB::qn('#__organizer_groups', 'g'), DB::qc('g.categoryID', 'c.id'))
             ->innerJoin(DB::qn('#__organizer_instance_groups', 'ig'), DB::qc('ig.groupID', 'g.id'))
@@ -57,7 +57,7 @@ class Events extends Coordinatable implements Schedulable
 
         $names = [];
         foreach ($results as $result) {
-            $names[$result['id']] = $result['program'] ?: $result['category'];
+            $names[$result['categoryID']] = $result['programID'] ? $result['program'] : $result['category'];
         }
 
         return $names;
