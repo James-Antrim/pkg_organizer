@@ -17,23 +17,9 @@ use THM\Organizer\Adapters\{HTML, Text};
 /** @inheritDoc */
 class Search extends ListView
 {
-    public $query;
-
-    public $results;
-
-    /**
-     * Processes an individual list item resolving it to an array of table data values.
-     *
-     * @param int|string $index the row index, typically an int value, but can also be string
-     * @param stdClass   $item  the item to be displayed in a table row
-     * @param string     $link  the link to the individual resource
-     *
-     * @return array an array of property columns with their values
-     */
-    protected function completeItem(int|string $index, stdClass $item, string $link = ''): array
+    /** @inheritDoc */
+    protected function completeItem(int $index, stdClass $item, array $options = []): void
     {
-        $processedItem = [];
-
         $attribs = ['target' => '_blank'];
         $result  = '<span class="resource-item">' . $item->text . '</span>';
 
@@ -43,8 +29,8 @@ class Search extends ListView
             $result .= '</span>';
         }
 
-        $links                   = [];
-        $processedItem['result'] = $result;
+        $links        = [];
+        $item->result = $result;
 
         foreach ($item->links as $type => $link) {
             $icon = '';
@@ -76,43 +62,40 @@ class Search extends ListView
             $links[] = HTML::link(Uri::base() . $link, $icon . $text, $attribs);
         }
 
-        $processedItem['links'] = implode(' ', $links);
-
-        return $processedItem;
+        $item->links = implode(' ', $links);
     }
 
     /**
      * Processes the items in a manner specific to the view, so that a generalized  output in the layout can occur.
      * @return void processes the class items property
      */
-    protected function completeItems(): void
+    protected function completeItems(array $options = []): void
     {
         $index = 0;
         $start = (int) $this->state->get('list.start');
         $end   = $start + (int) $this->state->get('list.limit');
 
-        $structuredItems = [];
         foreach ($this->items as $key => $item) {
             // Emulate pagination.
             if ($end and $key >= $end) {
-                break;
-            }
-
-            if ($start and $key < $start) {
+                unset($this->items[$key]);
                 continue;
             }
 
-            $structuredItems[$index] = $this->completeItem($index, $item);
+            if ($start and $key < $start) {
+                unset($this->items[$key]);
+                continue;
+            }
+
+            $this->completeItem($index, $item);
             $index++;
         }
-
-        $this->items = $structuredItems;
     }
 
     /** @inheritDoc */
     public function display($tpl = null): void
     {
-        $this->state = $this->get('State');
+        $this->state = $this->getModel()->getState();
 
         $this->empty = $this->state->get('filter.search') ? '' : Text::_('NO_SEARCH_QUERY');
 
@@ -122,6 +105,17 @@ class Search extends ListView
     /** @inheritDoc */
     protected function initializeColumns(): void
     {
-        $this->headers = ['result' => Text::_('RESOURCE'), 'links' => Text::_('LINKS')];
+        $this->headers = [
+            'result' => [
+                'properties' => ['class' => 'w-10 d-md-table-cell', 'scope' => 'col'],
+                'title'      => Text::_('RESOURCE'),
+                'type'       => 'text'
+            ],
+            'links'  => [
+                'properties' => ['class' => 'w-10 d-md-table-cell', 'scope' => 'col'],
+                'title'      => Text::_('LINKS'),
+                'type'       => 'text'
+            ],
+        ];
     }
 }

@@ -35,7 +35,7 @@ class Events extends Coordinatable implements Schedulable
         $tag   = Application::tag();
         $query = DB::query();
 
-        $nameParts = [DB::qn("p.name_$tag"), "' ('", DB::qn('d.abbreviation'), "' '", DB::qn('p.accredited'), "')'"];
+        $nameParts = [DB::qn("n.name_$tag"), "' ('", DB::qn('d.abbreviation'), "' '", DB::qn('p.accredited'), "')'"];
         $program   = [$query->concatenate($nameParts, '') . ' AS ' . DB::qn('program')];
         $selected  = [DB::qn('c.id'), DB::qn("c.name_$tag", 'category')];
 
@@ -46,6 +46,7 @@ class Events extends Coordinatable implements Schedulable
             ->innerJoin(DB::qn('#__organizer_instance_persons', 'ip'), DB::qc('ip.id', 'ig.assocID'))
             ->innerJoin(DB::qn('#__organizer_instances', 'i'), DB::qc('i.id', 'ip.instanceID'))
             ->leftJoin(DB::qn('#__organizer_programs', 'p'), DB::qc('p.categoryID', 'c.id'))
+            ->leftJoin(DB::qn('#__organizer_nomina', 'n'), DB::qc('n.id', 'p.nomenID'))
             ->leftJoin(DB::qn('#__organizer_degrees', 'd'), DB::qc('p.degreeID', 'd.id'))
             ->where(DB::qn('i.eventID') . ' = :eventID')->bind(':eventID', $eventID, ParameterType::INTEGER);
         DB::set($query);

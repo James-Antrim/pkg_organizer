@@ -14,7 +14,7 @@ use Joomla\Database\DatabaseQuery;
 use THM\Organizer\Adapters\{Application, Database as DB, Input, Text, User};
 use THM\Organizer\Helpers\{Events, Groups, Organizations, Persons, Pools, Roles, Subjects};
 use THM\Organizer\Helpers\{Categories as CHelper, Programs as PHelper};
-use THM\Organizer\Tables\{Categories as CTable, Degrees, Programs as PTable};
+use THM\Organizer\Tables\{Categories as CTable, Degrees, Nomina, Programs as PTable};
 
 /** @inheritDoc */
 class Search extends ListModel
@@ -255,10 +255,10 @@ class Search extends ListModel
             $query->whereIn(DB::qn('r.type'), $typeIDs);
         }
         elseif ($capacity) {
-            $query->where("r.maxCapacity >= $capacity");
+            $query->where(DB::qc('r.maxCapacity', $capacity, '>='));
         }
         elseif ($typeIDs) {
-            $query->whereIn('rt.id', $typeIDs);
+            $query->whereIn(DB::qn('rt.id'), $typeIDs);
         }
     }
 
@@ -339,7 +339,7 @@ class Search extends ListModel
         array         $semesters
     ): void
     {
-        $groupQuery->clear('where')->whereIn('g.categoryID', $categoryIDs);
+        $groupQuery->clear('where')->clear('bounded')->whereIn('g.categoryID', $categoryIDs);
 
         if ($groupIDs) {
             $groupQuery->whereNotIn(DB::qn('g.id'), $groupIDs);
@@ -533,7 +533,7 @@ class Search extends ListModel
         array         $semesters
     ): void
     {
-        $poolQuery->clear('where')->whereIn('pr.id', $programIDs);
+        $poolQuery->clear('where')->clear('bounded')->whereIn('pr.id', $programIDs);
 
         if ($poolIDs) {
             $poolQuery->whereNotIn(DB::qn('po.id'), $poolIDs);
@@ -948,7 +948,7 @@ class Search extends ListModel
 
         $query = DB::query();
         $query->select('DISTINCT ' . DB::qn('g.id', 'groupID'))
-            ->from(DB::qn('#_organizer_groups', 'g'))
+            ->from(DB::qn('#__organizer_groups', 'g'))
             ->where("g.categoryID = {$pool['categoryID']}")
             ->where("(($deClause) OR ($enClause))");
 
@@ -1030,7 +1030,7 @@ class Search extends ListModel
 
         foreach ($ncRooms as $key => $term) {
             $term = DB::quote("%$term%");
-            $query->clear('where')->where("($nameDE LIKE $term OR $nameEN LIKE $term)");
+            $query->clear('where')->clear('bounded')->where("($nameDE LIKE $term OR $nameEN LIKE $term)");
 
             if ($capacity) {
                 // Opens conjunctive clause and cap from type
@@ -1104,21 +1104,28 @@ class Search extends ListModel
         // If the initial term never existed or was unset in the filtering process don't set.
         $initialTerm = (empty($terms) or $noInitial) ? '' : array_shift($terms);
 
-        $cNameDE = DB::qn('c.name_de');
-        $cNameEN = DB::qn('c.name_en');
-        $cQuery  = DB::query();
-        $cQuery->select('DISTINCT c.id AS categoryID, p.id AS programID, lft, rgt, o.id AS organizationID')
+        $cNameDE    = DB::qn('c.name_de');
+        $cNameEN    = DB::qn('c.name_en');
+        $cQuery     = DB::query();
+        $aliased    = DB::qn(['c.id', 'p.id', 'o.id'], ['categoryID', 'programID', 'organizationID']);
+        $aliased[0] = 'DISTINCT ' . $aliased[0];
+        $selected   = DB::qn(['lft', 'rgt']);
+        $cQuery->select(array_merge($aliased, $selected))
             ->from(DB::qn('#__organizer_categories', 'c'))
+            ->innerJoin(DB::qn('#__organizer_associations', 'a'), DB::qc('a.categoryID', 'c.id'))
+            ->innerJoin(DB::qn('#__organizer_organizations', 'o'), DB::qc('o.id', 'a.organizationID'))
             ->leftJoin(DB::qn('#__organizer_programs', 'p'), DB::qc('p.categoryID', 'c.id'))
             ->leftJoin(DB::qn('#__organizer_curricula', 'm'), DB::qc('m.programID', 'p.id'))
-            ->innerJoin(DB::qn('#__organizer_associations', 'a'), DB::qc('a.categoryID', 'c.id'))
-            ->innerJoin(DB::qn('#__organizer_organizations', 'o'), DB::qc('o.id', 'a.organizationID'));
+            ->leftJoin(DB::qn('#__organizer_nomina', 'n'), DB::qc('n.id', 'p.nomenID'));
 
-        $pNameDE = DB::qn('p.name_de');
-        $pNameEN = DB::qn('p.name_en');
-        $pQuery  = DB::query();
-        $pQuery->select('DISTINCT p.id AS programID, c.id AS categoryID, lft, rgt, o.id AS organizationID')
+        $pNameDE    = DB::qn('n.name_de');
+        $pNameEN    = DB::qn('n.name_en');
+        $pQuery     = DB::query();
+        $aliased    = DB::qn(['p.id', 'c.id', 'o.id'], ['programID', 'categoryID', 'organizationID']);
+        $aliased[0] = 'DISTINCT ' . $aliased[0];
+        $pQuery->select(array_merge($aliased, $selected))
             ->from(DB::qn('#__organizer_programs', 'p'))
+            ->innerJoin(DB::qn('#__organizer_nomina', 'n'), DB::qc('n.id', 'p.nomenID'))
             ->innerJoin(DB::qn('#__organizer_curricula', 'm'), DB::qc('m.programID', 'p.id'))
             ->leftJoin(DB::qn('#__organizer_categories', 'c'), DB::qc('c.id', 'p.categoryID'))
             ->innerJoin(DB::qn('#__organizer_associations', 'a'), DB::qc('a.programID', 'p.id'))
@@ -1207,10 +1214,10 @@ class Search extends ListModel
          * Program: None.
          */
 
-        $cQuery->clear('where');
+        $cQuery->clear('where')->clear('bounded');
         $getCategories = false;
         $getPrograms   = false;
-        $pQuery->clear('where');
+        $pQuery->clear('where')->clear('bounded');
         $this->onlyActive($cQuery, $pQuery);
 
         if ($initialTerm or $terms) {
@@ -1223,7 +1230,7 @@ class Search extends ListModel
                     $ctClause   = $this->localizedLikeSet('c.name', $terms, 'AND', 'OR');
                     $cClauses[] = "($cdClause AND $ctClause)";
                     $pdClause   = 'p.degreeID' . DB::makeSet(array_keys($this->degrees['exact']));
-                    $ptClause   = $this->localizedLikeSet('p.name', $terms, 'AND', 'OR');
+                    $ptClause   = $this->localizedLikeSet('n.name', $terms, 'AND', 'OR');
                     $pClauses[] = "($pdClause AND $ptClause)";
                 }
 
@@ -1327,12 +1334,12 @@ class Search extends ListModel
          * the user is not looking specifically for those resources.
          */
 
-        $cQuery->clear('where');
+        $cQuery->clear('where')->clear('bounded');
         $eCategoryIDs  = [];
         $eProgramIDs   = [];
         $getCategories = false;
         $getPrograms   = false;
-        $pQuery->clear('where');
+        $pQuery->clear('where')->clear('bounded');
         $this->onlyActive($cQuery, $pQuery);
 
         if ($initialTerm or $terms) {
@@ -1345,7 +1352,7 @@ class Search extends ListModel
                     $ctClause   = $this->localizedLikeSet('c.name', $this->filteredTerms, 'OR');
                     $cClauses[] = "($cdClause AND $ctClause)";
                     $pdClause   = 'p.degreeID' . DB::makeSet(array_keys($this->degrees['exact']));
-                    $ptClause   = $this->localizedLikeSet('p.name', $this->filteredTerms, 'OR');
+                    $ptClause   = $this->localizedLikeSet('n.name', $this->filteredTerms, 'OR');
                     $pClauses[] = "($pdClause AND $ptClause)";
                 }
 
@@ -1376,7 +1383,7 @@ class Search extends ListModel
                 if ($initialTerm) {
                     $getPrograms = true;
                     $term        = DB::quote($initialTerm);
-                    $pQuery->where("(p.name_de LIKE $term OR p.name_en LIKE $term)");
+                    $pQuery->where("(n.name_de LIKE $term OR n.name_en LIKE $term)");
                 }
 
                 if ($terms) {
@@ -1472,8 +1479,8 @@ class Search extends ListModel
 
         if ($this->organizationIDs) {
 
-            $cQuery->clear('where')->whereIn('o.id', $this->organizationIDs);
-            $pQuery->clear('where')->whereIn('o.id', $this->organizationIDs);
+            $cQuery->clear('where')->clear('bounded')->whereIn('o.id', $this->organizationIDs);
+            $pQuery->clear('where')->clear('bounded')->whereIn('o.id', $this->organizationIDs);
             $this->onlyActive($cQuery, $pQuery);
 
             if ($programIDs) {
@@ -1521,15 +1528,16 @@ class Search extends ListModel
 
                 foreach ($programIDs as $programID) {
                     $program = new PTable();
+                    $nomen   = new Nomina();
 
-                    if (!$program->load($programID)) {
+                    if (!$program->load($programID) or !$nomen->load($program->nomenID)) {
                         continue;
                     }
 
                     $suffix = empty($degrees[$program->degreeID]) ? '' : ' ' . $degrees[$program->degreeID];
 
-                    $this->programDENames[$strength][] = $this->prepareString($program->name_de . $suffix);
-                    $this->programENNames[$strength][] = $this->prepareString($program->name_en . $suffix);
+                    $this->programDENames[$strength][] = $this->prepareString($nomen->name_de . $suffix);
+                    $this->programENNames[$strength][] = $this->prepareString($nomen->name_en . $suffix);
                 }
             }
         }
@@ -1545,8 +1553,8 @@ class Search extends ListModel
      */
     private function onlyActive(DatabaseQuery $categoryQuery, DatabaseQuery $programQuery): void
     {
-        $categoryQuery->where(DB::qn('c.active') . ' = 1')->where(DB::qn('p.active') . ' = 1');
-        $programQuery->where(DB::qn('c.active') . ' = 1')->where(DB::qn('p.active') . ' = 1');
+        $categoryQuery->where(DB::qc('c.active', 1))->where(DB::qc('p.active', 1));
+        $programQuery->where(DB::qc('c.active', 1))->where(DB::qc('p.active', 1));
     }
 
     /**
@@ -1678,11 +1686,11 @@ class Search extends ListModel
         }
 
         // Strong: all terms are present and salt is present if relevant ///////////////////////////////////////////////
-        $eQuery->clear('where')
+        $eQuery->clear('where')->clear('bounded')
             ->where("i.delta != 'removed'")
             ->where("u.delta != 'removed'")
             ->where("b.date >= '$today'");
-        $sQuery->clear('where')
+        $sQuery->clear('where')->clear('bounded')
             ->whereNotIn(DB::qn('i.delta'), ['removed'])
             ->whereNotIn(DB::qn('u.delta'), ['removed']);
 
@@ -1746,11 +1754,11 @@ class Search extends ListModel
         }
 
         // Good: a term is present and salt is present if relevant /////////////////////////////////////////////////////
-        $eQuery->clear('where')
+        $eQuery->clear('where')->clear('bounded')
             ->where("i.delta != 'removed'")
             ->where("u.delta != 'removed'")
             ->where("b.date >= '$today'");
-        $sQuery->clear('where')
+        $sQuery->clear('where')->clear('bounded')
             ->whereNotIn(DB::qn('i.delta'), ['removed'])
             ->whereNotIn(DB::qn('u.delta'), ['removed']);
 
@@ -1824,7 +1832,7 @@ class Search extends ListModel
 
         // Mentioned: term appears in a describing field ///////////////////////////////////////////////////////////////
         // No searching event text fields at this time.
-        $sQuery->clear('where')
+        $sQuery->clear('where')->clear('bounded')
             ->whereNotIn(DB::qn('i.delta'), ['removed'])
             ->whereNotIn(DB::qn('u.delta'), ['removed']);
 
@@ -1860,7 +1868,7 @@ class Search extends ListModel
         $relevantRoles = [Roles::TEACHER, Roles::SPEAKER];
 
         // Related: terms match subjects: coordinator or teacher; events: coordinator, speaker or teacher //////////////
-        $eQuery->clear('where')
+        $eQuery->clear('where')->clear('bounded')
             ->leftJoin(DB::qn('#__organizer_instance_persons', 'ip'), DB::qc('ip.instanceID', 'i.id'))
             ->leftJoin(DB::qn('#__organizer_persons', 'p1'), DB::qc('p1.id', 'ip.personID'))
             ->leftJoin(DB::qn('#__organizer_event_coordinators', 'ec'), DB::qc('ec.eventID', 'e.id'))
@@ -1873,7 +1881,7 @@ class Search extends ListModel
                 ['ip.delta', 'removed', '!=', true]
             ]))
             ->where("((p1.id IS NOT NULL AND p1.public = 1) OR p2.id IS NOT NULL)");
-        $sQuery->clear('where')
+        $sQuery->clear('where')->clear('bounded')
             ->innerJoin(DB::qn('#__organizer_subject_persons', 'sp'), DB::qc('sp.subjectID', 's.id'))
             ->innerJoin(DB::qn('#__organizer_persons', 'p'), DB::qc('p.id', 'sp.personID'))
             ->whereNotIn(DB::qn('i.delta'), ['removed'])
@@ -2021,7 +2029,7 @@ class Search extends ListModel
         if ($exactProgramIDs) {
             // Groups2
             if (!empty($this->programDENames['exact']) and !empty($this->programENNames['exact'])) {
-                $gQuery->clear('where');
+                $gQuery->clear('where')->clear('bounded');
 
                 if ($groupIDs) {
                     $gQuery->whereNotIn(DB::qn('g.id'), $groupIDs);
@@ -2066,7 +2074,7 @@ class Search extends ListModel
 
         // Groups3
         if ($terms) {
-            $gQuery->clear('where');
+            $gQuery->clear('where')->clear('bounded');
 
             if ($groupIDs) {
                 $gQuery->whereNotIn(DB::qn('g.id'), $groupIDs);
@@ -2212,8 +2220,8 @@ class Search extends ListModel
          * -- Related --
          * Groups and pools associated with exact category and program results.
          */
-        $gQuery->clear('where');
-        $poQuery->clear('where');
+        $gQuery->clear('where')->clear('bounded');
+        $poQuery->clear('where')->clear('bounded');
 
         if ($exactCategoryIDs) {
             $gQuery->whereIn('g.categoryID', $exactCategoryIDs);
@@ -2291,7 +2299,7 @@ class Search extends ListModel
         }
 
         // Strong: one name column has all search terms (CI).
-        $query->clear('where');
+        $query->clear('where')->clear('bounded');
         $skipInitial = count($this->terms) > 1;
         $wherray     = [];
 
@@ -2333,7 +2341,7 @@ class Search extends ListModel
         }
 
         // Good: one name column has a filtered search term (CI).
-        $query->clear('where');
+        $query->clear('where')->clear('bounded');
         $wherray = [];
 
         if ($organizationIDs) {
@@ -2426,7 +2434,7 @@ class Search extends ListModel
          * --STRONG--
          * ~Exact match on surname
          */
-        $query->clear('where');
+        $query->clear('where')->clear('bounded');
         $wherray = [];
 
         if ($allIDs) {
@@ -2450,7 +2458,7 @@ class Search extends ListModel
          * --GOOD--
          * ~Near match on surname
          */
-        $query->clear('where');
+        $query->clear('where')->clear('bounded');
         $wherray = [];
 
         if ($allIDs) {
@@ -2522,7 +2530,7 @@ class Search extends ListModel
         $capacity = 0;
         $ncRooms  = [];
         $wherray  = [];
-        $query->clear('where');
+        $query->clear('where')->clear('bounded');
 
         // Strong matches
         foreach ($terms as $index => $term) {
@@ -2585,7 +2593,7 @@ class Search extends ListModel
 
         // Related => has type or capacity relevance
 
-        $query->clear('where');
+        $query->clear('where')->clear('bounded');
         $this->addRoomClauses($query, $capacity, $typeIDs);
 
         DB::set($query);
