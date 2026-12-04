@@ -94,10 +94,10 @@ class Instances extends ListView
         };
 
         $keyMap = [
-            'ICS_URL'  => Text::_('ICS_URL'),
-            'PDF_A3'   => Text::sprintf('PDF_A3', $interval),
-            'PDF_A4'   => Text::sprintf('PDF_A4', $interval),
-            'XLS_LIST' => Text::sprintf('XLS_LIST', $interval),
+            'ICS_URL'     => Text::_('ICS_URL'),
+            'PDF_GRID_A3' => Text::_('PDF_GRID_A3'),
+            'PDF_GRID_A4' => Text::_('PDF_GRID_A4'),
+            'XLS_LIST'    => Text::_('XLS_LIST'),
         ];
 
         asort($keyMap);
@@ -111,12 +111,12 @@ class Instances extends ListView
                 case 'ICS_URL':
                     $exportCB->standardButton('subscription', $text)->icon('fa fa-calendar-check')->onclick('makeLink()');
                     break;
-                case 'PDF_A3':
+                case 'PDF_GRID_A3':
                     $button = new FormTarget('pdfGridA3', $text);
                     $button->icon('fa fa-file-pdf')->task('instances.gridA3');
                     $exportCB->appendButton($button);
                     break;
-                case 'PDF_A4':
+                case 'PDF_GRID_A4':
                     $button = new FormTarget('pdfGridA4', $text);
                     $button->icon('fa fa-file-pdf')->task('instances.gridA4');
                     $exportCB->appendButton($button);

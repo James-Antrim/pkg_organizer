@@ -101,10 +101,10 @@ class Text extends Core
     /**
      * Translates a string into the current language.
      *
-     * @param   string  $string                The string to translate.
-     * @param   mixed   $jsSafe                Boolean: Make the result javascript safe.
-     * @param   bool    $interpretBackSlashes  To interpret backslashes (\\=\, \n=carriage return, \t=tabulation)
-     * @param   bool    $script                To indicate that the string will be push in the javascript language store
+     * @param string $string               The string to translate.
+     * @param mixed  $jsSafe               Boolean: Make the result javascript safe.
+     * @param bool   $interpretBackSlashes To interpret backslashes (\\=\, \n=carriage return, \t=tabulation)
+     * @param bool   $script               To indicate that the string will be push in the javascript language store
      *
      * @return  string  The translated string or the key if $script is true
      * @noinspection PhpMethodNamingConventionInspection
@@ -123,7 +123,7 @@ class Text extends Core
     /**
      * Translate a string into the current language and stores it in the JavaScript language store.
      *
-     * @param   string  $key  the localization key
+     * @param string $key the localization key
      *
      * @return  array the current localizations queued for use in script
      */
@@ -147,8 +147,8 @@ class Text extends Core
     /**
      * Filters texts to their alphabetic or alphanumeric components
      *
-     * @param   string  $text  the text to be filtered
-     * @param   string  $type  the way in which the text should be filtered
+     * @param string $text the text to be filtered
+     * @param string $type the way in which the text should be filtered
      *
      * @return string the filtered text
      */
@@ -170,13 +170,13 @@ class Text extends Core
     /**
      * Supplements a non-prefaced key as necessary.
      *
-     * @param   string  $key
+     * @param string $key
      *
      * @return string the resolved localization
      */
     private static function prefaceKey(string $key): string
     {
-        preg_match('/^(([01]_)?[A-Z_]+||\d{3})$/', $key, $matches);
+        preg_match('/^(([01]_)?[A-Z\d_]+|)$/', $key, $matches);
         $isKey = !empty($matches);
 
         // The key is in fact a localization key and the component preface is missing.
@@ -207,7 +207,7 @@ class Text extends Core
     /**
      * Replaces special characters in a given string with their transliterations.
      *
-     * @param   string  $text  the text to be processed
+     * @param string $text the text to be processed
      *
      * @return string an ASCII compatible transliteration of the given string
      */
@@ -278,7 +278,7 @@ class Text extends Core
     /**
      * Removes excess space characters from a given string.
      *
-     * @param   string  $text  the text to be trimmed
+     * @param string $text the text to be trimmed
      *
      * @return string the trimmed text
      */
@@ -290,7 +290,7 @@ class Text extends Core
     /**
      * Breaks long German words with &shy; for smoother HTML output.
      *
-     * @param   string  $text
+     * @param string $text
      *
      * @return void
      */
@@ -304,7 +304,7 @@ class Text extends Core
     /**
      * Adds the localization as necessary and resolves the value for immediate use.
      *
-     * @param   string  $key  the localization key to resolve
+     * @param string $key the localization key to resolve
      *
      * @return string the resolved constant
      */
