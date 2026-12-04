@@ -25,7 +25,8 @@ class Instances extends ResourceHelper
     /**
      * Layout constants
      */
-    public const LIST = 'list', GRID = 'grid';
+    public const GRID = 'grid', LIST = 'list';
+    public const LAYOUTS = [self::GRID, self::LIST];
 
     /**
      * Delta constants

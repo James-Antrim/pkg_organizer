@@ -48,7 +48,12 @@ abstract class ListView extends Core
         $this->option = 'com_organizer';
 
         // If this is not explicitly set going in Joomla will default to default without looking at the object property value.
-        $this->layout     = Input::parameters()->get('layout') ?: $this->layout;
+        if (Application::dynamic()) {
+            $this->layout = Input::string('layout') ?: $this->layout;
+        }
+        else {
+            $this->layout = Input::parameters()->get('layout') ?: $this->layout;
+        }
         $config['layout'] = $this->layout;
 
         parent::__construct($config);

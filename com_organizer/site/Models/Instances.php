@@ -444,9 +444,8 @@ class Instances extends ListModel
                 $status   = in_array($status, $statuses) ? $status : Helper::CURRENT;
 
                 if ($dynamic) {
-                    $sLayout = Application::userRequestState("{$lc}layout", "{$lp}layout", Helper::LIST, 'int');
-                    $gLayout = str_starts_with(strtolower(Input::string('layout')), 'grid');
-                    $layout  = ($sLayout or $gLayout) ? Helper::GRID : Helper::LIST;
+                    $layout = Input::string('layout') ?: $this->layout;
+                    $layout = in_array($layout, HELPER::LAYOUTS) ? $layout : Helper::LIST;
 
                     if ($layout === Helper::GRID) {
                         $interval = Application::mobile() ? 'day' : 'week';
@@ -458,7 +457,7 @@ class Instances extends ListModel
                     }
                 }
                 else {
-                    $layout = $params->get('layout');
+                    $layout = $params->get('layout') ?: Helper::LIST;
                     $layout = in_array($layout, [Helper::LIST, Helper::GRID]) ? $layout : Helper::LIST;
 
                     if ($layout === Helper::GRID) {
