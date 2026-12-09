@@ -176,7 +176,7 @@ class Text extends Core
      */
     private static function prefaceKey(string $key): string
     {
-        preg_match('/^(([01]_)?[A-Z\d_]+|)$/', $key, $matches);
+        preg_match('/^(([01]_)?[A-Z\d_]+)$/', $key, $matches);
         $isKey = !empty($matches);
 
         // The key is in fact a localization key and the component preface is missing.
