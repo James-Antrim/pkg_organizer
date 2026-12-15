@@ -50,7 +50,7 @@ class RoomStatistics
     /**
      * OrganizerTemplateRoom_Statistics_XLS constructor.
      *
-     * @param   object &$model  the model containing the data for the room statistics
+     * @param object &$model the model containing the data for the room statistics
      */
     public function __construct(&$model)
     {
@@ -175,9 +175,9 @@ class RoomStatistics
     /**
      * Creates a room data summary row
      *
-     * @param   int    $rowNo      the row number
-     * @param   int    $roomID     the room id
-     * @param   array  $weeksData  the utilization data grouped by week number
+     * @param int   $rowNo     the row number
+     * @param int   $roomID    the room id
+     * @param array $weeksData the utilization data grouped by week number
      *
      * @return int[] and array with the total and adjusted totals for the room being iterated
      */
@@ -307,9 +307,9 @@ class RoomStatistics
     /**
      * Creates a room data summary row
      *
-     * @param   int    $rowNo      the row number
-     * @param   int    $roomID     the room id
-     * @param   array  $weeksData  the utilization data grouped by week number
+     * @param int   $rowNo     the row number
+     * @param int   $roomID    the room id
+     * @param array $weeksData the utilization data grouped by week number
      *
      * @return string the last column name
      */
@@ -367,12 +367,12 @@ class RoomStatistics
     /**
      * Adds a header group consisting of a title row of 4 merged cells and a header row consisting of 4 header cells
      *
-     * @param   string  $startColumn    the first column
-     * @param   string  $groupTitle     the group header title
-     * @param   int     $firstRow       the first data row of the table
-     * @param   int     $lastRow        the last data row of the table
-     * @param   int     $total          the maximum number of reservable blocks for the given week
-     * @param   int     $adjustedTotal  the adjusted maximum number of reservable blocks for the given week
+     * @param string $startColumn   the first column
+     * @param string $groupTitle    the group header title
+     * @param int    $firstRow      the first data row of the table
+     * @param int    $lastRow       the last data row of the table
+     * @param int    $total         the maximum number of reservable blocks for the given week
+     * @param int    $adjustedTotal the adjusted maximum number of reservable blocks for the given week
      *
      * @return string the column name currently iterated to
      */
@@ -531,7 +531,7 @@ class RoomStatistics
         ob_end_clean();
         header('Content-type: application/vnd.ms-excel');
         $rawTitle = Text::_('ORGANIZER_ROOM_STATISTICS_EXPORT') . '_' . date('Ymd');
-        $docTitle = ApplicationHelper::stringURLSafe($rawTitle);
+        $docTitle = Text::urlSafe($rawTitle);
         header("Content-Disposition: attachment;filename=$docTitle.xlsx");
         $objWriter->save('php://output');
         exit();

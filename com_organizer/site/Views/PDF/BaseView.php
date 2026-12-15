@@ -11,9 +11,8 @@
 namespace THM\Organizer\Views\PDF;
 
 use JetBrains\PhpStorm\NoReturn;
-use Joomla\CMS\Application\ApplicationHelper;
 use Joomla\CMS\MVC\{Model\BaseDatabaseModel, View\ViewInterface};
-use THM\Organizer\Adapters\{Application, Input, User};
+use THM\Organizer\Adapters\{Application, Input, Text, User};
 use THM\Organizer\Helpers;
 use THM\Organizer\Layouts\PDF\BaseLayout;
 use THM\Organizer\Views\{Modeled, Named};
@@ -253,6 +252,6 @@ abstract class BaseView extends PDF implements ViewInterface
         $this->title    = $documentTitle;
         $fileName       = $fileName ?: $documentTitle;
         $fileName       = preg_replace('/ +/', ' ', $fileName);
-        $this->filename = ApplicationHelper::stringURLSafe($fileName) . '.pdf';
+        $this->filename = Text::urlSafe($fileName) . '.pdf';
     }
 }

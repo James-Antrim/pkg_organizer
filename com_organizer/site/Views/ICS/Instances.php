@@ -13,7 +13,7 @@ namespace THM\Organizer\Views\ICS;
 use DateTime;
 use DateTimeZone;
 use Exception;
-use Joomla\CMS\{Filter\OutputFilter, MVC\View\ViewInterface, Uri\Uri, User\User};
+use Joomla\CMS\{MVC\View\ViewInterface, Uri\Uri, User\User};
 use SimpleXMLElement;
 use THM\Organizer\Adapters\{Application, Text, User as UAdapter};
 use THM\Organizer\Helpers;
@@ -708,49 +708,49 @@ class Instances implements ViewInterface
 
         if ($state->get('filter.my') and $user->username) {
             $this->title    = Text::_('ORGANIZER_INSTANCES_ICS');
-            $this->fileName = OutputFilter::stringURLSafe($this->title) . $suffix;
+            $this->fileName = Text::urlSafe($this->title) . $suffix;
 
             return;
         }
 
         if ($thisID = (int) $state->get('filter.eventID')) {
             $this->title    = sprintf($postTemplate, Helpers\Events::name($thisID));
-            $this->fileName = OutputFilter::stringURLSafe($this->title) . $suffix;
+            $this->fileName = Text::urlSafe($this->title) . $suffix;
 
             return;
         }
 
         if ($thisID = (int) $state->get('filter.personID')) {
             $this->title    = sprintf($postTemplate2, Helpers\Persons::defaultName($thisID, true));
-            $this->fileName = OutputFilter::stringURLSafe($this->title) . $suffix;
+            $this->fileName = Text::urlSafe($this->title) . $suffix;
 
             return;
         }
 
         if ($thisID = (int) $state->get('filter.groupID')) {
             $this->title    = sprintf($postTemplate, Helpers\Groups::getFullName($thisID));
-            $this->fileName = OutputFilter::stringURLSafe($this->title) . $suffix;
+            $this->fileName = Text::urlSafe($this->title) . $suffix;
 
             return;
         }
 
         if ($thisID = (int) $state->get('filter.roomID')) {
             $this->title    = sprintf($preTemplate, Helpers\Rooms::name($thisID));
-            $this->fileName = OutputFilter::stringURLSafe($this->title) . $suffix;
+            $this->fileName = Text::urlSafe($this->title) . $suffix;
 
             return;
         }
 
         if ($thisID = (int) $state->get('filter.categoryID')) {
             $this->title    = sprintf($postTemplate, Helpers\Categories::name($thisID));
-            $this->fileName = OutputFilter::stringURLSafe($this->title) . $suffix;
+            $this->fileName = Text::urlSafe($this->title) . $suffix;
 
             return;
         }
 
         if ($thisID = (int) $state->get('filter.organizationID')) {
             $this->title    = sprintf($postTemplate, Helpers\Organizations::name($thisID));
-            $this->fileName = OutputFilter::stringURLSafe($this->title) . $suffix;
+            $this->fileName = Text::urlSafe($this->title) . $suffix;
 
             return;
         }
@@ -758,13 +758,13 @@ class Instances implements ViewInterface
         if ($thisID = (int) $state->get('filter.campusID')) {
             $campus         = Helpers\Campuses::name($thisID);
             $this->title    = sprintf($postTemplate, $campus);
-            $this->fileName = OutputFilter::stringURLSafe($this->title) . $suffix;
+            $this->fileName = Text::urlSafe($this->title) . $suffix;
 
             return;
         }
 
         $this->title    = $title;
-        $this->fileName = OutputFilter::stringURLSafe($this->title) . $suffix;
+        $this->fileName = Text::urlSafe($this->title) . $suffix;
     }
 
     /**

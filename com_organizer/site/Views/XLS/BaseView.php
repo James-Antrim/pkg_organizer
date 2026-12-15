@@ -14,12 +14,11 @@ require_once JPATH_LIBRARIES . '/phpexcel/library/PHPExcel.php';
 
 use Exception;
 use JetBrains\PhpStorm\NoReturn;
-use Joomla\CMS\Application\ApplicationHelper;
 use Joomla\CMS\MVC\View\ViewInterface;
 use PHPExcel;
 use PHPExcel_IOFactory;
 use PHPExcel_Worksheet;
-use THM\Organizer\Adapters\{Application, Input, User};
+use THM\Organizer\Adapters\{Application, Input, Text, User};
 use THM\Organizer\Layouts\XLS\BaseLayout;
 use THM\Organizer\Views\{Modeled, Named};
 
@@ -102,7 +101,7 @@ abstract class BaseView extends PHPExcel implements ViewInterface
     #[NoReturn]
     protected function render(): void
     {
-        $documentTitle = ApplicationHelper::stringURLSafe($this->getProperties()->getTitle());
+        $documentTitle = Text::urlSafe($this->getProperties()->getTitle());
         $objWriter     = PHPExcel_IOFactory::createWriter($this, 'Excel2007');
         ob_end_clean();
         header('Content-type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');

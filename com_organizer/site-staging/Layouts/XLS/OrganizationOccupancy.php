@@ -12,7 +12,6 @@ namespace THM\Organizer\Layouts\XLS;
 
 jimport('phpexcel.library.PHPExcel');
 
-use Joomla\CMS\Application\ApplicationHelper;
 use PHPExcel;
 use THM\Organizer\Adapters\{Text, User};
 use THM\Organizer\Helpers;
@@ -48,7 +47,7 @@ class OrganizationOccupancy
     /**
      * OrganizationOccupancy_XLS constructor.
      *
-     * @param   object &$model  the model containing the data for the room statistics
+     * @param object &$model the model containing the data for the room statistics
      */
     public function __construct(&$model)
     {
@@ -140,10 +139,10 @@ class OrganizationOccupancy
     /**
      * Adds a data row (single room use) to the active sheet
      *
-     * @param   int     $sheetNo    the sheet number
-     * @param   int     $rowNo      the row number
-     * @param   string  $termIndex  the index used for the term being iterated
-     * @param   int     $roomID     the id of the room
+     * @param int    $sheetNo   the sheet number
+     * @param int    $rowNo     the row number
+     * @param string $termIndex the index used for the term being iterated
+     * @param int    $roomID    the id of the room
      *
      * @return string
      */
@@ -206,11 +205,11 @@ class OrganizationOccupancy
     /**
      * Adds a header group consisting of a title row of 4 merged cells and a header row consisting of 4 header cells
      *
-     * @param   int     $sheetNo      the sheet being iterated
-     * @param   string  $startColumn  the first column
-     * @param   string  $groupTitle   the group header title
-     * @param   int     $firstRow     the first data row of the table
-     * @param   int     $lastRow      the last data row of the table
+     * @param int    $sheetNo     the sheet being iterated
+     * @param string $startColumn the first column
+     * @param string $groupTitle  the group header title
+     * @param int    $firstRow    the first data row of the table
+     * @param int    $lastRow     the last data row of the table
      *
      * @return string the column name currently iterated to
      */
@@ -271,8 +270,8 @@ class OrganizationOccupancy
     /**
      * Adds a term sheet
      *
-     * @param   int    $sheetNumber  the number of the sheet being iterated
-     * @param   array  $term         the term this sheet references
+     * @param int   $sheetNumber the number of the sheet being iterated
+     * @param array $term        the term this sheet references
      *
      * @return void
      */
@@ -350,11 +349,11 @@ class OrganizationOccupancy
     /**
      * Adds summary column headers
      *
-     * @param   int     $sheetNumber  the number of the sheet
-     * @param   string  $column       the header column
-     * @param   string  $title        the header text
-     * @param   int     $lastRow      the last table row
-     * @param   string  $borderStyle  the border style for the column
+     * @param int    $sheetNumber the number of the sheet
+     * @param string $column      the header column
+     * @param string $title       the header text
+     * @param int    $lastRow     the last table row
+     * @param string $borderStyle the border style for the column
      *
      * @return void
      */
@@ -389,7 +388,7 @@ class OrganizationOccupancy
         ob_end_clean();
         header('Content-type: application/vnd.ms-excel');
         $rawTitle = Text::_('ORGANIZER_ORGANIZATION_OCCUPANCY') . '_' . date('Ymd');
-        $docTitle = ApplicationHelper::stringURLSafe($rawTitle);
+        $docTitle = Text::urlSafe($rawTitle);
         header("Content-Disposition: attachment;filename=$docTitle.xlsx");
         $objWriter->save('php://output');
         exit();

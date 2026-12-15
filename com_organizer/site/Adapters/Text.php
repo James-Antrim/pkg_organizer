@@ -10,6 +10,8 @@
 
 namespace THM\Organizer\Adapters;
 
+use Joomla\CMS\Component\ComponentHelper;
+use Joomla\CMS\Filter\OutputFilter;
 use Joomla\CMS\Language\Text as Core;
 
 /**
@@ -299,6 +301,27 @@ class Text extends Core
         foreach (self::$baggage as $pattern => $replace) {
             $text = preg_replace($pattern, $replace, $text);
         }
+    }
+
+
+    /**
+     * Transliterates a string into a URL-safe string.
+     *
+     * @param string $text
+     * @param string $language target language
+     *
+     * @return  string  Processed string
+     *
+     * @since   3.2
+     */
+    public static function urlSafe(string $text, string $language = ''): string
+    {
+        if ($language === '*' || $language === '') {
+            $languageParams = ComponentHelper::getParams('com_languages');
+            $language       = $languageParams->get('site');
+        }
+
+        return OutputFilter::stringURLSafe($text, $language);
     }
 
     /**
