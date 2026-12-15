@@ -289,8 +289,10 @@ class Search extends ListModel
             return;
         }
 
+        $name = Application::uqClass($table) === 'Programs' ? PHelper::name($resourceID, 'de') : $table->name_de;
+
         /* @var CTable|PTable $table */
-        $name = $this->prepareString($table->name_de);
+        $name = $this->prepareString($name);
 
         // The name is a true subset of the initial term => probably a search for a group/pool
         if (levenshtein($name, $term, 0, 5, 5) === 0) {
@@ -303,7 +305,9 @@ class Search extends ListModel
             return;
         }
 
-        $name = $this->prepareString($table->name_en);
+
+        $name = Application::uqClass($table) === 'Programs' ? PHelper::name($resourceID, 'en') : $table->name_en;
+        $name = $this->prepareString($name);
 
         if (levenshtein($name, $term, 0, 5, 5) === 0) {
             $container1[$resourceID] = $resourceID;

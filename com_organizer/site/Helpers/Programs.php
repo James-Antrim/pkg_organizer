@@ -295,12 +295,12 @@ class Programs extends Curricula implements Selectable
         [$degree, $nomen, $minor, $focus, $accredited, $campus, $attendance, $form, $type] = $identifiers;
         $identifiers = [
             'accredited' => preg_match('/\d{4}/', $accredited) ? $accredited : Helper::UNVERSIONED,
-            'aTypeID' => AttendanceTypes::code($attendance, $program->Studienart->Name),
-            'campusID' => Campuses::code($campus, $program->Studienort->Name),
-            'degreeID' => Degrees::code($degree, $program->Abschluss->Name),
-            'formID' => ProgramForms::code($form, $program->Studientyp->Name),
-            'nomenID' => Nomina::code($nomen, $program->Fach->Name),
-            'typeID' => ProgramTypes::code($type, $program->Studienform->Name),
+            'aTypeID'    => AttendanceTypes::code($attendance, $program->Studienart->Name),
+            'campusID'   => Campuses::code($campus, $program->Studienort->Name),
+            'degreeID'   => Degrees::code($degree, $program->Abschluss->Name),
+            'formID'     => ProgramForms::code($form, $program->Studientyp->Name),
+            'nomenID'    => Nomina::code($nomen, $program->Fach->Name),
+            'typeID'     => ProgramTypes::code($type, $program->Studienform->Name),
         ];
 
         if ($focus !== Helper::DEFAULT_FOCUS) {
@@ -402,13 +402,13 @@ class Programs extends Curricula implements Selectable
     }
 
     /** @inheritDoc */
-    public static function name(int $resourceID): string
+    public static function name(int $resourceID, string $tag = ''): string
     {
         if (!$resourceID) {
             return Text::_('NO_PROGRAM');
         }
 
-        $query = self::query();
+        $query = self::query($tag);
         $query->where(DB::qc('p.id', $resourceID));
 
         DB::set($query);
@@ -483,12 +483,13 @@ class Programs extends Curricula implements Selectable
 
     /**
      * Creates a basic query for program related items.
+     * @param string $tag the tag for a specific language
      * @return DatabaseQuery
      */
-    public static function query(): DatabaseQuery
+    public static function query(string $tag = ''): DatabaseQuery
     {
         $query = DB::query();
-        $tag   = Application::tag();
+        $tag   = $tag ?: Application::tag();
         $url   = 'index.php?option=com_organizer&view=program&id=';
 
         $distinct = ['DISTINCT' . DB::qn('p.id')];
