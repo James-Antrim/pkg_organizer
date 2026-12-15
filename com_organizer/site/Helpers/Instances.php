@@ -244,6 +244,40 @@ class Instances extends ResourceHelper
     }
 
     /**
+     * Filters the persons to those authorized to the user.
+     *
+     * @param array &$personIDs the requested person ids
+     * @param int    $userID    the id of the user whose authorizations will be checked
+     *
+     * @return void
+     */
+    public static function filterPersons(array &$personIDs, int $userID): void
+    {
+        if (Can::administrate() or Can::manage('persons')) {
+            return;
+        }
+
+        $thisPersonID = Persons::resolveUser($userID);
+        $authorized   = Organizations::viewableIDs();
+
+        foreach ($personIDs as $key => $personID) {
+            // Identity or publicly released
+            $identity = ($thisPersonID and $thisPersonID === $personID);
+            $released = Persons::public($personID);
+            if ($identity or $released) {
+                continue;
+            }
+
+            $associations = Persons::organizationIDs($personID);
+            $overlap      = array_intersect($authorized, $associations);
+
+            if (empty($overlap)) {
+                unset($personIDs[$key]);
+            }
+        }
+    }
+
+    /**
      * Adds a delta clause for a joined table.
      *
      * @param DatabaseQuery $query      the query to modify
@@ -286,504 +320,6 @@ class Instances extends ResourceHelper
         }
 
         $query->where('(' . implode(' OR ', $wherray) . ')');
-    }
-
-    /**
-     * Retrieves the groupIDs associated with the instance.
-     *
-     * @param int $instanceID the id of the instance
-     *
-     * @return int[]
-     */
-    public static function groupIDs(int $instanceID): array
-    {
-        $instance = new Instance();
-        if (!$instance->load($instanceID)) {
-            return [];
-        }
-
-        $query   = DB::query();
-        $removed = 'removed';
-
-        $query->select('DISTINCT groupID')
-            ->from(DB::qn('#__organizer_instance_groups', 'ig'))
-            ->innerJoin(DB::qn('#__organizer_instance_persons', 'ip'), DB::qc('ip.id', 'ig.assocID'))
-            ->innerJoin(DB::qn('#__organizer_instances', 'i'), DB::qc('i.id', 'ip.instanceID'))
-            ->where(DB::qcs([
-                ['i.delta', $removed, '!=', true],
-                ['ig.delta', $removed, '!=', true],
-                ['ip.delta', $removed, '!=', true],
-                ['i.blockID', $instance->blockID],
-                ['i.unitID', $instance->unitID],
-            ]));
-        DB::set($query);
-
-        return DB::integers();
-    }
-
-    /**
-     * Gets the groups associated with the person's role association.
-     *
-     * @param array &$person     the array of role assignments
-     * @param array  $conditions the conditions which instances must fulfill
-     *
-     * @return void
-     */
-    private static function groups(array &$person, array $conditions): void
-    {
-        $tag   = Application::tag();
-        $query = DB::query();
-
-        $aliased  = DB::qn(['g.code', "g.fullName_$tag", "g.name_$tag"], ['code', 'fullName', 'name']);
-        $selected = DB::qn(['ig.groupID', 'ig.delta', 'ig.modified', 'g.gridID']);
-        $query->select(array_merge($selected, $aliased))
-            ->from(DB::qn('#__organizer_instance_groups', 'ig'))
-            ->innerJoin(DB::qn('#__organizer_groups', 'g'), DB::qc('g.id', 'ig.groupID'))
-            ->innerJoin(DB::qn('#__organizer_associations', 'a'), DB::qc('a.groupID', 'g.id'))
-            ->where(DB::qn('ig.assocID') . ' = :associationID')->bind(':associationID', $person['assocID'],
-                ParameterType::INTEGER);
-
-        if (array_key_exists('categoryIDs', $conditions)) {
-            $query->whereIn(DB::qn('g.categoryID'), $conditions['categoryIDs']);
-        }
-
-        self::filterResourceStatus($query, 'ig', $conditions);
-
-        // Don't limit the group organization in non-standard contexts
-        if (!empty($conditions['organizationIDs'])
-            and (empty($conditions['instances']) or $conditions['instances'] === 'organization')) {
-            $query->whereIn(DB::qn('a.organizationID'), $conditions['organizationIDs']);
-        }
-
-        DB::set($query);
-
-        if (!$associations = DB::arrays()) {
-            return;
-        }
-
-        $groups = [];
-        foreach ($associations as $association) {
-            $groupID = $association['groupID'];
-            $group   = [
-                'code'       => $association['code'],
-                'fullName'   => $association['fullName'],
-                'group'      => $association['name'],
-                'status'     => $association['delta'],
-                'statusDate' => $association['modified']
-            ];
-
-            $groups[$groupID] = $group;
-        }
-
-        $person['groups'] = $groups;
-    }
-
-    /**
-     * Retrieves the core information for one instance.
-     *
-     * @param int $instanceID the id of the instance
-     *
-     * @return array an array modeling the instance
-     */
-    public static function instance(int $instanceID): array
-    {
-        $tag = Application::tag();
-
-        $table = new Instance();
-        if (!$table->load($instanceID)) {
-            return [];
-        }
-
-        $instance = [
-            'attended'           => 0,
-            'blockID'            => $table->blockID,
-            'eventID'            => $table->eventID,
-            'instanceID'         => $instanceID,
-            'instanceStatus'     => $table->delta,
-            'instanceStatusDate' => $table->modified,
-            'methodID'           => $table->methodID,
-            'registered'         => 0,
-            'unitID'             => $table->unitID
-        ];
-
-        $iComment = $table->comment;
-        $title    = $table->title;
-
-        unset($table);
-
-        $table = new Block();
-
-        if (!$table->load($instance['blockID'])) {
-            return [];
-        }
-
-        $block = [
-            'date'      => $table->date,
-            'endTime'   => empty($instance['eventID']) ?
-                Dates::formatTime($table->endTime) : Dates::formatEndTime($table->endTime),
-            'startTime' => Dates::formatTime($table->startTime)
-        ];
-
-        unset($table);
-
-        $table = new Tables\Events();
-
-        // Planned events
-        if ($instance['eventID'] and $table->load($instance['eventID'])) {
-            $event = [
-                'campusID'         => $table->campusID,
-                'deadline'         => $table->deadline,
-                'description'      => $table->{"description_$tag"},
-                'fee'              => $table->fee,
-                'name'             => $table->{"name_$tag"},
-                'registrationType' => $table->registrationType,
-                'subjectNo'        => $table->subjectNo
-            ];
-        }
-        // Booked events
-        else {
-            $event = [
-                'campusID'         => null,
-                'deadline'         => 0,
-                'description'      => null,
-                'fee'              => 0,
-                'name'             => $title,
-                'registrationType' => null,
-                'subjectNo'        => ''
-            ];
-        }
-
-        unset($table);
-
-        $method = ['methodCode' => '', 'methodName' => ''];
-        $table  = new Tables\Methods();
-        if ($table->load($instance['methodID'])) {
-            $method = [
-                'methodCode' => $table->{"abbreviation_$tag"},
-                'method'     => $table->{"name_$tag"}
-            ];
-        }
-
-        unset($table);
-
-        $table = new Tables\Units();
-        if (!$table->load($instance['unitID'])) {
-            return [];
-        }
-
-        $orgName = $table->organizationID ? Organizations::getShortName($table->organizationID) : '';
-
-        $unit = [
-            'comment'        => $table->comment,
-            'courseID'       => $table->courseID,
-            'organization'   => $orgName,
-            'organizationID' => $table->organizationID,
-            'gridID'         => $table->gridID,
-            'termID'         => $table->termID,
-            'unitStatus'     => $table->delta,
-            'unitStatusDate' => $table->modified,
-        ];
-
-        unset($table);
-
-        $instance            = array_merge($block, $event, $instance, $method, $unit);
-        $instance['comment'] .= $iComment ? " $iComment" : '';
-
-        if ($courseID = $instance['courseID']) {
-            $courseTable = new Tables\Courses();
-            if ($courseTable->load($courseID)) {
-                $instance['campusID']         = $courseTable->campusID;
-                $instance['course']           = $courseTable->{"name_$tag"};
-                $instance['deadline']         = $courseTable->deadline;
-                $instance['fee']              = $courseTable->fee;
-                $instance['registrationType'] = $courseTable->registrationType;
-
-                if ($courseTable->{"description_$tag"}) {
-                    $instance['description'] = $courseTable->{"description_$tag"};
-                }
-            }
-        }
-
-        if ($participantID = User::id()) {
-            $participantsTable = new PTable();
-            if ($participantsTable->load(['instanceID' => $instanceID, 'participantID' => $participantID])) {
-                $instance['attended']           = $participantsTable->attended;
-                $instance['registrationStatus'] = 1;
-            }
-        }
-
-        ksort($instance);
-
-        return $instance;
-    }
-
-    /**
-     * Retrieves a list of instance IDs for instances which fulfill the requirements.
-     *
-     * @param array $conditions the conditions filtering the instances
-     *
-     * @return int[] the ids matching the conditions
-     */
-    public static function instanceIDs(array $conditions): array
-    {
-        $query = self::getInstanceQuery($conditions);
-        $query->select('DISTINCT ' . DB::qn('i.id'))->order(DB::qn(['b.date', 'b.startTime', 'b.endTime']));
-        Dates::betweenValues($query, 'b.date', $conditions['startDate'], $conditions['endDate']);
-        DB::set($query);
-
-        return DB::integers();
-    }
-
-    /**
-     * Returns the current number of participants for all concurrent instances  of the same block and unit as the given
-     * instance.
-     *
-     * @param int $instanceID
-     *
-     * @return int
-     */
-    public static function interested(int $instanceID): int
-    {
-        $query   = DB::query();
-        $removed = 'removed';
-
-        $query->select('COUNT(DISTINCT ipa.participantID)')
-            ->from(DB::qn('#__organizer_instance_participants', 'ipa'))
-            ->innerJoin(DB::qn('#__organizer_instances', 'i2'), DB::qc('i2.id', 'ipa.instanceID'))
-            ->innerJoin(DB::qn('#__organizer_instances', 'i1'),
-                DB::qcs([['i1.unitID', 'i2.unitID'], ['i1.blockID', 'i2.blockID']]))
-            ->where(DB::qn('i1.id') . ' = :instanceID')->bind(':instanceID', $instanceID, ParameterType::INTEGER)
-            ->where(DB::qn('i1.delta') . ' != :d1')->bind(':d1', $removed)
-            ->where(DB::qn('i2.delta') . ' != :d2')->bind(':d2', $removed);
-        DB::set($query);
-
-        return DB::integer();
-    }
-
-    /**
-     * @param $conditions
-     *
-     * @return array|array[]
-     */
-    public static function items($conditions): array
-    {
-        $instanceIDs = self::instanceIDs($conditions);
-        if (empty($instanceIDs)) {
-            return self::jumpDates($conditions);
-        }
-
-        $instances = [];
-        foreach ($instanceIDs as $instanceID) {
-            if (!$instance = self::instance($instanceID)) {
-                continue;
-            }
-
-            self::fill($instance, $conditions);
-            $instances[] = $instance;
-        }
-
-        return $instances;
-    }
-
-    /**
-     * Gets the code of the method associated with the instance.
-     *
-     * @param int $instanceID the id of the instance
-     *
-     * @return string
-     */
-    public static function methodCode(int $instanceID): string
-    {
-        $instance = new Tables\Instances();
-
-        if (!$instance->load($instanceID) or !$methodID = $instance->methodID) {
-            return '';
-        }
-
-        return Methods::code($methodID);
-    }
-
-    /**
-     * Gets the localized name of the method associated with the instance.
-     *
-     * @param int $instanceID the id of the instance
-     *
-     * @return string
-     */
-    public static function methodName(int $instanceID): string
-    {
-        $instance = new Tables\Instances();
-
-        if (!$instance->load($instanceID) or !$methodID = $instance->methodID) {
-            return '';
-        }
-
-        return Methods::name($methodID);
-    }
-
-    /**
-     * Sets the instance's participation properties:
-     * - 'bookmarked'  - the user has added the instance to their schedule
-     * - 'busy'       - the user's schedule has an appointment in a block overlapping the instance
-     * - 'capacity'   - the number of users who may physically attend the instance
-     * - 'interested' - the number of users who have added this instance to their schedule
-     * - 'registered' - the user has registered to physically participate in the instance
-     *
-     * @param array $instance the array containing instance information
-     *
-     * @return void
-     */
-    public static function participation(array &$instance): void
-    {
-        $instance['capacity']   = self::capacity($instance['instanceID']);
-        $instance['current']    = self::currentCapacity($instance['instanceID']);
-        $instance['interested'] = self::interested($instance['instanceID']);
-
-        if (!$userID = User::id()) {
-            $instance['bookmarked'] = false;
-            $instance['busy']       = false;
-            $instance['registered'] = false;
-
-            return;
-        }
-
-        $participation = new PTable();
-        if ($participation->load(['instanceID' => $instance['instanceID'], 'participantID' => $userID])) {
-            $instance['bookmarked'] = true;
-            $instance['busy']       = true;
-            $instance['registered'] = $participation->registered;
-
-            return;
-        }
-
-        // The times in the instance have been pretreated, so that the endTime is no longer valid for comparisons.
-        $block = new Block();
-        if (!$block->load($instance['blockID'])) {
-            $instance['busy'] = false;
-
-            return;
-        }
-
-        $instance['bookmarked'] = false;
-        $instance['registered'] = false;
-        $instance['busy']       = Participation::busy($block->date, $block->startTime, $block->endTime);
-    }
-
-    /**
-     * Gets the persons and person associated resources for the instance.
-     *
-     * @param array &$instance   the array of instance attributes
-     * @param array  $conditions the conditions which instances must fulfill
-     *
-     * @return void
-     */
-    public static function persons(array &$instance, array $conditions): void
-    {
-        $conditions['instanceStatus'] = $instance['instanceStatus'] ?? 'new';
-
-        $query    = DB::query();
-        $tag      = Application::tag();
-        $aliased  = DB::qn(
-            ['ip.id', "r.name_$tag", "r.abbreviation_$tag", 'ip.delta'],
-            ['assocID', 'role', 'roleCode', 'status']
-        );
-        $selected = DB::qn(['ip.personID', 'ip.roleID', 'ip.modified']);
-
-        $query->select(array_merge($aliased, $selected))
-            ->from(DB::qn('#__organizer_instance_persons', 'ip'))
-            ->innerJoin(DB::qn('#__organizer_roles', 'r'), DB::qc('r.id', 'ip.roleID'))
-            ->where(DB::qn('ip.instanceID') . ' = :instanceID')
-            ->bind(':instanceID', $instance['instanceID'], ParameterType::INTEGER);
-
-        if (!empty($conditions['roleID'])) {
-            $query->where(DB::qn('ip.roleID') . ' = :roleID')
-                ->bind(':roleID', $instance['roleID'], ParameterType::INTEGER);
-        }
-
-        self::filterResourceStatus($query, 'ip', $conditions);
-
-        DB::set($query);
-        if (!$associations = DB::arrays()) {
-            return;
-        }
-
-        $persons = [];
-        foreach ($associations as $association) {
-            $assocID  = $association['assocID'];
-            $personID = $association['personID'];
-            $person   = [
-                'assocID'    => $assocID,
-                'code'       => $association['roleCode'],
-                'person'     => Persons::lastNameFirst($personID, true),
-                'role'       => $association['role'],
-                'roleID'     => $association['roleID'],
-                'status'     => $association['status'],
-                'statusDate' => $association['modified']
-            ];
-
-            self::groups($person, $conditions);
-            self::rooms($person, $conditions);
-            $persons[$personID] = $person;
-        }
-
-        $instance['resources'] = $persons;
-    }
-
-    /**
-     * Gets the rooms associated with the person's role association.
-     *
-     * @param array &$person     the array of role assignments
-     * @param array  $conditions the conditions which instances must fulfill
-     *
-     * @return void
-     */
-    private static function rooms(array &$person, array $conditions): void
-    {
-        $aliased  = DB::qn(['c1.location', 'c2.location', 'b.location'], ['campusLocation', 'defaultLocation', 'location']);
-        $selected = DB::qn(['ir.roomID', 'ir.delta', 'ir.modified', 'r.name', 'r.virtual']);
-        $query    = DB::query();
-        $query->select(array_merge($selected, $aliased))
-            ->from(DB::qn('#__organizer_instance_rooms', 'ir'))
-            ->innerJoin(DB::qn('#__organizer_rooms', 'r'), DB::qc('r.id', 'ir.roomID'))
-            ->leftJoin(DB::qn('#__organizer_buildings', 'b'), DB::qc('b.id', 'r.buildingID'))
-            ->leftJoin(DB::qn('#__organizer_campuses', 'c1'), DB::qc('c1.id', 'b.campusID'))
-            ->leftJoin(DB::qn('#__organizer_campuses', 'c2'), DB::qc('c2.id', 'c1.parentID'))
-            ->where(DB::qn('ir.assocID') . ' = :associationID')
-            ->bind(':associationID', $person['assocID'], ParameterType::INTEGER);
-
-        self::filterResourceStatus($query, 'ir', $conditions);
-
-        DB::set($query);
-        if (!$associations = DB::arrays()) {
-            return;
-        }
-
-        $rooms = [];
-        foreach ($associations as $association) {
-            $campus   = '';
-            $location = empty($association['location']) ? '' : $association['location'];
-
-            if (!empty($association['campusLocation'])) {
-                $campus = $association['campusLocation'];
-            }
-            elseif (!empty($association['defaultLocation'])) {
-                $campus = $association['defaultLocation'];
-            }
-
-            $roomID = $association['roomID'];
-            $room   = [
-                'campus'     => $campus,
-                'location'   => $location,
-                'room'       => $association['name'],
-                'status'     => $association['delta'],
-                'statusDate' => $association['modified'],
-                'virtual'    => $association['virtual']
-            ];
-
-            $rooms[$roomID] = $room;
-        }
-
-        $person['rooms'] = $rooms;
     }
 
     /**
@@ -1088,37 +624,6 @@ class Instances extends ResourceHelper
     }
 
     /**
-     * Gets the localized name of the event associated with the instance and the name of the instance's method.
-     *
-     * @param int  $resourceID the id of the instance
-     * @param bool $showMethod
-     *
-     * @return string
-     */
-    public static function name(int $resourceID, bool $showMethod = true): string
-    {
-        $instance = new Tables\Instances();
-
-        if (!$instance->load($resourceID)) {
-            return '';
-        }
-
-        if (!$eventID = $instance->eventID) {
-            return $instance->title;
-        }
-
-        if (!$name = Events::name($eventID)) {
-            return '';
-        }
-
-        if ($showMethod and $methodID = $instance->methodID) {
-            $name .= ' - ' . Methods::name($methodID);
-        }
-
-        return $name;
-    }
-
-    /**
      * Retrieves the
      *
      * @param int $instanceID
@@ -1159,6 +664,42 @@ class Instances extends ResourceHelper
         DB::set($query);
 
         return DB::integers();
+    }
+
+    /**
+     * Checks whether the instance takes place exclusively online.
+     *
+     * @param int $instanceID
+     *
+     * @return int
+     */
+    public static function getPresence(int $instanceID): int
+    {
+        $query = DB::query();
+        $query->select('DISTINCT r.virtual')
+            ->from(DB::qn('#__organizer_rooms', 'r'))
+            ->innerJoin(DB::qn('#__organizer_instance_rooms', 'ir'), DB::qc('ir.roomID', 'r.id'))
+            ->innerJoin(DB::qn('#__organizer_instance_persons', 'ipe'), DB::qc('ipe.id', 'ir.assocID'))
+            ->innerJoin(DB::qn('#__organizer_instances', 'i'), DB::qc('i.id', 'ipe.instanceID'))
+            ->where("i.id = $instanceID")
+            ->where("ir.delta != 'removed'")
+            ->where("ipe.delta != 'removed'");
+        DB::set($query);
+
+        $results = DB::integers();
+
+        $online   = in_array(1, $results);
+        $presence = in_array(0, $results);
+
+        if ($presence === false) {
+            return self::ONLINE;
+        }
+
+        if ($online === false) {
+            return self::PRESENCE;
+        }
+
+        return self::HYBRID;
     }
 
     /**
@@ -1223,73 +764,93 @@ class Instances extends ResourceHelper
     }
 
     /**
-     * Filters the persons to those authorized to the user.
+     * Retrieves the groupIDs associated with the instance.
      *
-     * @param array &$personIDs the requested person ids
-     * @param int    $userID    the id of the user whose authorizations will be checked
+     * @param int $instanceID the id of the instance
      *
-     * @return void
+     * @return int[]
      */
-    public static function filterPersons(array &$personIDs, int $userID): void
+    public static function groupIDs(int $instanceID): array
     {
-        if (Can::administrate() or Can::manage('persons')) {
-            return;
+        $instance = new Instance();
+        if (!$instance->load($instanceID)) {
+            return [];
         }
 
-        $thisPersonID = Persons::resolveUser($userID);
-        $authorized   = Organizations::viewableIDs();
+        $query   = DB::query();
+        $removed = 'removed';
 
-        foreach ($personIDs as $key => $personID) {
-            // Identity or publicly released
-            $identity = ($thisPersonID and $thisPersonID === $personID);
-            $released = Persons::public($personID);
-            if ($identity or $released) {
-                continue;
-            }
+        $query->select('DISTINCT groupID')
+            ->from(DB::qn('#__organizer_instance_groups', 'ig'))
+            ->innerJoin(DB::qn('#__organizer_instance_persons', 'ip'), DB::qc('ip.id', 'ig.assocID'))
+            ->innerJoin(DB::qn('#__organizer_instances', 'i'), DB::qc('i.id', 'ip.instanceID'))
+            ->where(DB::qcs([
+                ['i.delta', $removed, '!=', true],
+                ['ig.delta', $removed, '!=', true],
+                ['ip.delta', $removed, '!=', true],
+                ['i.blockID', $instance->blockID],
+                ['i.unitID', $instance->unitID],
+            ]));
+        DB::set($query);
 
-            $associations = Persons::organizationIDs($personID);
-            $overlap      = array_intersect($authorized, $associations);
-
-            if (empty($overlap)) {
-                unset($personIDs[$key]);
-            }
-        }
+        return DB::integers();
     }
 
     /**
-     * Checks whether the instance takes place exclusively online.
+     * Gets the groups associated with the person's role association.
      *
-     * @param int $instanceID
+     * @param array &$person     the array of role assignments
+     * @param array  $conditions the conditions which instances must fulfill
      *
-     * @return int
+     * @return void
      */
-    public static function getPresence(int $instanceID): int
+    private static function groups(array &$person, array $conditions): void
     {
+        $tag   = Application::tag();
         $query = DB::query();
-        $query->select('DISTINCT r.virtual')
-            ->from(DB::qn('#__organizer_rooms', 'r'))
-            ->innerJoin(DB::qn('#__organizer_instance_rooms', 'ir'), DB::qc('ir.roomID', 'r.id'))
-            ->innerJoin(DB::qn('#__organizer_instance_persons', 'ipe'), DB::qc('ipe.id', 'ir.assocID'))
-            ->innerJoin(DB::qn('#__organizer_instances', 'i'), DB::qc('i.id', 'ipe.instanceID'))
-            ->where("i.id = $instanceID")
-            ->where("ir.delta != 'removed'")
-            ->where("ipe.delta != 'removed'");
+
+        $aliased  = DB::qn(['g.code', "g.fullName_$tag", "g.name_$tag"], ['code', 'fullName', 'name']);
+        $selected = DB::qn(['ig.groupID', 'ig.delta', 'ig.modified', 'g.gridID']);
+        $query->select(array_merge($selected, $aliased))
+            ->from(DB::qn('#__organizer_instance_groups', 'ig'))
+            ->innerJoin(DB::qn('#__organizer_groups', 'g'), DB::qc('g.id', 'ig.groupID'))
+            ->innerJoin(DB::qn('#__organizer_associations', 'a'), DB::qc('a.groupID', 'g.id'))
+            ->where(DB::qn('ig.assocID') . ' = :associationID')->bind(':associationID', $person['assocID'],
+                ParameterType::INTEGER);
+
+        if (array_key_exists('categoryIDs', $conditions)) {
+            $query->whereIn(DB::qn('g.categoryID'), $conditions['categoryIDs']);
+        }
+
+        self::filterResourceStatus($query, 'ig', $conditions);
+
+        // Don't limit the group organization in non-standard contexts
+        if (!empty($conditions['organizationIDs'])
+            and (empty($conditions['instances']) or $conditions['instances'] === 'organization')) {
+            $query->whereIn(DB::qn('a.organizationID'), $conditions['organizationIDs']);
+        }
+
         DB::set($query);
 
-        $results = DB::integers();
-
-        $online   = in_array(1, $results);
-        $presence = in_array(0, $results);
-
-        if ($presence === false) {
-            return self::ONLINE;
+        if (!$associations = DB::arrays()) {
+            return;
         }
 
-        if ($online === false) {
-            return self::PRESENCE;
+        $groups = [];
+        foreach ($associations as $association) {
+            $groupID = $association['groupID'];
+            $group   = [
+                'code'       => $association['code'],
+                'fullName'   => $association['fullName'],
+                'group'      => $association['name'],
+                'status'     => $association['delta'],
+                'statusDate' => $association['modified']
+            ];
+
+            $groups[$groupID] = $group;
         }
 
-        return self::HYBRID;
+        $person['groups'] = $groups;
     }
 
     /**
@@ -1326,6 +887,188 @@ class Instances extends ResourceHelper
     }
 
     /**
+     * Retrieves the core information for one instance.
+     *
+     * @param int $instanceID the id of the instance
+     *
+     * @return array an array modeling the instance
+     */
+    public static function instance(int $instanceID): array
+    {
+        $tag = Application::tag();
+
+        $table = new Instance();
+        if (!$table->load($instanceID)) {
+            return [];
+        }
+
+        $instance = [
+            'attended'           => 0,
+            'blockID'            => $table->blockID,
+            'eventID'            => $table->eventID,
+            'instanceID'         => $instanceID,
+            'instanceStatus'     => $table->delta,
+            'instanceStatusDate' => $table->modified,
+            'methodID'           => $table->methodID,
+            'registered'         => 0,
+            'unitID'             => $table->unitID
+        ];
+
+        $iComment = $table->comment;
+        $title    = $table->title;
+
+        unset($table);
+
+        $table = new Block();
+
+        if (!$table->load($instance['blockID'])) {
+            return [];
+        }
+
+        $block = [
+            'date'      => $table->date,
+            'endTime'   => empty($instance['eventID']) ?
+                Dates::formatTime($table->endTime) : Dates::formatEndTime($table->endTime),
+            'startTime' => Dates::formatTime($table->startTime)
+        ];
+
+        unset($table);
+
+        $table = new Tables\Events();
+
+        // Planned events
+        if ($instance['eventID'] and $table->load($instance['eventID'])) {
+            $event = [
+                'campusID'         => $table->campusID,
+                'deadline'         => $table->deadline,
+                'description'      => $table->{"description_$tag"},
+                'fee'              => $table->fee,
+                'name'             => $table->{"name_$tag"},
+                'registrationType' => $table->registrationType,
+                'subjectNo'        => $table->subjectNo
+            ];
+        }
+        // Booked events
+        else {
+            $event = [
+                'campusID'         => null,
+                'deadline'         => 0,
+                'description'      => null,
+                'fee'              => 0,
+                'name'             => $title,
+                'registrationType' => null,
+                'subjectNo'        => ''
+            ];
+        }
+
+        unset($table);
+
+        $method = ['methodCode' => '', 'methodName' => ''];
+        $table  = new Tables\Methods();
+        if ($table->load($instance['methodID'])) {
+            $method = [
+                'methodCode' => $table->{"abbreviation_$tag"},
+                'method'     => $table->{"name_$tag"}
+            ];
+        }
+
+        unset($table);
+
+        $table = new Tables\Units();
+        if (!$table->load($instance['unitID'])) {
+            return [];
+        }
+
+        $orgName = $table->organizationID ? Organizations::getShortName($table->organizationID) : '';
+
+        $unit = [
+            'comment'        => $table->comment,
+            'courseID'       => $table->courseID,
+            'organization'   => $orgName,
+            'organizationID' => $table->organizationID,
+            'gridID'         => $table->gridID,
+            'termID'         => $table->termID,
+            'unitStatus'     => $table->delta,
+            'unitStatusDate' => $table->modified,
+        ];
+
+        unset($table);
+
+        $instance            = array_merge($block, $event, $instance, $method, $unit);
+        $instance['comment'] .= $iComment ? " $iComment" : '';
+
+        if ($courseID = $instance['courseID']) {
+            $courseTable = new Tables\Courses();
+            if ($courseTable->load($courseID)) {
+                $instance['campusID']         = $courseTable->campusID;
+                $instance['course']           = $courseTable->{"name_$tag"};
+                $instance['deadline']         = $courseTable->deadline;
+                $instance['fee']              = $courseTable->fee;
+                $instance['registrationType'] = $courseTable->registrationType;
+
+                if ($courseTable->{"description_$tag"}) {
+                    $instance['description'] = $courseTable->{"description_$tag"};
+                }
+            }
+        }
+
+        if ($participantID = User::id()) {
+            $participantsTable = new PTable();
+            if ($participantsTable->load(['instanceID' => $instanceID, 'participantID' => $participantID])) {
+                $instance['attended']           = $participantsTable->attended;
+                $instance['registrationStatus'] = 1;
+            }
+        }
+
+        ksort($instance);
+
+        return $instance;
+    }
+
+    /**
+     * Retrieves a list of instance IDs for instances which fulfill the requirements.
+     *
+     * @param array $conditions the conditions filtering the instances
+     *
+     * @return int[] the ids matching the conditions
+     */
+    public static function instanceIDs(array $conditions): array
+    {
+        $query = self::getInstanceQuery($conditions);
+        $query->select('DISTINCT ' . DB::qn('i.id'))->order(DB::qn(['b.date', 'b.startTime', 'b.endTime']));
+        Dates::betweenValues($query, 'b.date', $conditions['startDate'], $conditions['endDate']);
+        DB::set($query);
+
+        return DB::integers();
+    }
+
+    /**
+     * Returns the current number of participants for all concurrent instances  of the same block and unit as the given
+     * instance.
+     *
+     * @param int $instanceID
+     *
+     * @return int
+     */
+    public static function interested(int $instanceID): int
+    {
+        $query   = DB::query();
+        $removed = 'removed';
+
+        $query->select('COUNT(DISTINCT ipa.participantID)')
+            ->from(DB::qn('#__organizer_instance_participants', 'ipa'))
+            ->innerJoin(DB::qn('#__organizer_instances', 'i2'), DB::qc('i2.id', 'ipa.instanceID'))
+            ->innerJoin(DB::qn('#__organizer_instances', 'i1'),
+                DB::qcs([['i1.unitID', 'i2.unitID'], ['i1.blockID', 'i2.blockID']]))
+            ->where(DB::qn('i1.id') . ' = :instanceID')->bind(':instanceID', $instanceID, ParameterType::INTEGER)
+            ->where(DB::qn('i1.delta') . ' != :d1')->bind(':d1', $removed)
+            ->where(DB::qn('i2.delta') . ' != :d2')->bind(':d2', $removed);
+        DB::set($query);
+
+        return DB::integer();
+    }
+
+    /**
      * Checks if the registrations are already at or above the sum of the effective capacity of the rooms.
      *
      * @param int $instanceID
@@ -1339,6 +1082,31 @@ class Instances extends ResourceHelper
         }
 
         return self::currentCapacity($instanceID) >= $capacity;
+    }
+
+    /**
+     * @param $conditions
+     *
+     * @return array|array[]
+     */
+    public static function items($conditions): array
+    {
+        $instanceIDs = self::instanceIDs($conditions);
+        if (empty($instanceIDs)) {
+            return self::jumpDates($conditions);
+        }
+
+        $instances = [];
+        foreach ($instanceIDs as $instanceID) {
+            if (!$instance = self::instance($instanceID)) {
+                continue;
+            }
+
+            self::fill($instance, $conditions);
+            $instances[] = $instance;
+        }
+
+        return $instances;
     }
 
     /**
@@ -1369,6 +1137,238 @@ class Instances extends ResourceHelper
         }
 
         return $dates;
+    }
+
+    /**
+     * Gets the code of the method associated with the instance.
+     *
+     * @param int $instanceID the id of the instance
+     *
+     * @return string
+     */
+    public static function methodCode(int $instanceID): string
+    {
+        $instance = new Tables\Instances();
+
+        if (!$instance->load($instanceID) or !$methodID = $instance->methodID) {
+            return '';
+        }
+
+        return Methods::code($methodID);
+    }
+
+    /**
+     * Gets the localized name of the method associated with the instance.
+     *
+     * @param int $instanceID the id of the instance
+     *
+     * @return string
+     */
+    public static function methodName(int $instanceID): string
+    {
+        $instance = new Tables\Instances();
+
+        if (!$instance->load($instanceID) or !$methodID = $instance->methodID) {
+            return '';
+        }
+
+        return Methods::name($methodID);
+    }
+
+    /**
+     * Gets the localized name of the event associated with the instance and the name of the instance's method.
+     *
+     * @param int  $resourceID the id of the instance
+     * @param bool $showMethod
+     *
+     * @return string
+     */
+    public static function name(int $resourceID, bool $showMethod = true): string
+    {
+        $instance = new Tables\Instances();
+
+        if (!$instance->load($resourceID)) {
+            return '';
+        }
+
+        if (!$eventID = $instance->eventID) {
+            return $instance->title;
+        }
+
+        if (!$name = Events::name($eventID)) {
+            return '';
+        }
+
+        if ($showMethod and $methodID = $instance->methodID) {
+            $name .= ' - ' . Methods::name($methodID);
+        }
+
+        return $name;
+    }
+
+    /**
+     * Sets the instance's participation properties:
+     * - 'bookmarked'  - the user has added the instance to their schedule
+     * - 'busy'       - the user's schedule has an appointment in a block overlapping the instance
+     * - 'capacity'   - the number of users who may physically attend the instance
+     * - 'interested' - the number of users who have added this instance to their schedule
+     * - 'registered' - the user has registered to physically participate in the instance
+     *
+     * @param array $instance the array containing instance information
+     *
+     * @return void
+     */
+    public static function participation(array &$instance): void
+    {
+        $instance['capacity']   = self::capacity($instance['instanceID']);
+        $instance['current']    = self::currentCapacity($instance['instanceID']);
+        $instance['interested'] = self::interested($instance['instanceID']);
+
+        if (!$userID = User::id()) {
+            $instance['bookmarked'] = false;
+            $instance['busy']       = false;
+            $instance['registered'] = false;
+
+            return;
+        }
+
+        $participation = new PTable();
+        if ($participation->load(['instanceID' => $instance['instanceID'], 'participantID' => $userID])) {
+            $instance['bookmarked'] = true;
+            $instance['busy']       = true;
+            $instance['registered'] = $participation->registered;
+
+            return;
+        }
+
+        // The times in the instance have been pretreated, so that the endTime is no longer valid for comparisons.
+        $block = new Block();
+        if (!$block->load($instance['blockID'])) {
+            $instance['busy'] = false;
+
+            return;
+        }
+
+        $instance['bookmarked'] = false;
+        $instance['registered'] = false;
+        $instance['busy']       = Participation::busy($block->date, $block->startTime, $block->endTime);
+    }
+
+    /**
+     * Gets the persons and person associated resources for the instance.
+     *
+     * @param array &$instance   the array of instance attributes
+     * @param array  $conditions the conditions which instances must fulfill
+     *
+     * @return void
+     */
+    public static function persons(array &$instance, array $conditions): void
+    {
+        $conditions['instanceStatus'] = $instance['instanceStatus'] ?? 'new';
+
+        $query    = DB::query();
+        $tag      = Application::tag();
+        $aliased  = DB::qn(
+            ['ip.id', "r.name_$tag", "r.abbreviation_$tag", 'ip.delta'],
+            ['assocID', 'role', 'roleCode', 'status']
+        );
+        $selected = DB::qn(['ip.personID', 'ip.roleID', 'ip.modified']);
+
+        $query->select(array_merge($aliased, $selected))
+            ->from(DB::qn('#__organizer_instance_persons', 'ip'))
+            ->innerJoin(DB::qn('#__organizer_roles', 'r'), DB::qc('r.id', 'ip.roleID'))
+            ->where(DB::qn('ip.instanceID') . ' = :instanceID')
+            ->bind(':instanceID', $instance['instanceID'], ParameterType::INTEGER);
+
+        if (!empty($conditions['roleID'])) {
+            $query->where(DB::qn('ip.roleID') . ' = :roleID')
+                ->bind(':roleID', $instance['roleID'], ParameterType::INTEGER);
+        }
+
+        self::filterResourceStatus($query, 'ip', $conditions);
+
+        DB::set($query);
+        if (!$associations = DB::arrays()) {
+            return;
+        }
+
+        $persons = [];
+        foreach ($associations as $association) {
+            $assocID  = $association['assocID'];
+            $personID = $association['personID'];
+            $person   = [
+                'assocID'    => $assocID,
+                'code'       => $association['roleCode'],
+                'person'     => Persons::lastNameFirst($personID, true),
+                'role'       => $association['role'],
+                'roleID'     => $association['roleID'],
+                'status'     => $association['status'],
+                'statusDate' => $association['modified']
+            ];
+
+            self::groups($person, $conditions);
+            self::rooms($person, $conditions);
+            $persons[$personID] = $person;
+        }
+
+        $instance['resources'] = $persons;
+    }
+
+    /**
+     * Gets the rooms associated with the person's role association.
+     *
+     * @param array &$person     the array of role assignments
+     * @param array  $conditions the conditions which instances must fulfill
+     *
+     * @return void
+     */
+    private static function rooms(array &$person, array $conditions): void
+    {
+        $aliased  = DB::qn(['c1.location', 'c2.location', 'b.location'], ['campusLocation', 'defaultLocation', 'location']);
+        $selected = DB::qn(['ir.roomID', 'ir.delta', 'ir.modified', 'r.name', 'r.virtual']);
+        $query    = DB::query();
+        $query->select(array_merge($selected, $aliased))
+            ->from(DB::qn('#__organizer_instance_rooms', 'ir'))
+            ->innerJoin(DB::qn('#__organizer_rooms', 'r'), DB::qc('r.id', 'ir.roomID'))
+            ->leftJoin(DB::qn('#__organizer_buildings', 'b'), DB::qc('b.id', 'r.buildingID'))
+            ->leftJoin(DB::qn('#__organizer_campuses', 'c1'), DB::qc('c1.id', 'b.campusID'))
+            ->leftJoin(DB::qn('#__organizer_campuses', 'c2'), DB::qc('c2.id', 'c1.parentID'))
+            ->where(DB::qn('ir.assocID') . ' = :associationID')
+            ->bind(':associationID', $person['assocID'], ParameterType::INTEGER);
+
+        self::filterResourceStatus($query, 'ir', $conditions);
+
+        DB::set($query);
+        if (!$associations = DB::arrays()) {
+            return;
+        }
+
+        $rooms = [];
+        foreach ($associations as $association) {
+            $campus   = '';
+            $location = empty($association['location']) ? '' : $association['location'];
+
+            if (!empty($association['campusLocation'])) {
+                $campus = $association['campusLocation'];
+            }
+            elseif (!empty($association['defaultLocation'])) {
+                $campus = $association['defaultLocation'];
+            }
+
+            $roomID = $association['roomID'];
+            $room   = [
+                'campus'     => $campus,
+                'location'   => $location,
+                'room'       => $association['name'],
+                'status'     => $association['delta'],
+                'statusDate' => $association['modified'],
+                'virtual'    => $association['virtual']
+            ];
+
+            $rooms[$roomID] = $room;
+        }
+
+        $person['rooms'] = $rooms;
     }
 
     /**
