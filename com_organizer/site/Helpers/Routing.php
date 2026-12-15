@@ -23,13 +23,14 @@ class Routing implements Routable
     /** @inheritDoc */
     public static function build(array &$query): array
     {
-        if (!$view = $query['view'] ?? null) {
-            return $query;
+        if (isset($query['format']) or isset($query['task']) or empty($query['view'])) {
+            return [];
         }
 
-        return match ($view) {
+        return match ($query['view']) {
+            'instance', 'instances' => Instances::build($query),
             'subject', 'subjects' => Subjects::build($query),
-            default => $query,
+            default => [],
         };
     }
 
@@ -115,6 +116,10 @@ class Routing implements Routable
 
         if (in_array($segments[0], ['modul', 'module', 'subject', 'subjects'])) {
             return Subjects::parse($segments);
+        }
+
+        if (in_array($segments[0], ['instance', 'instances', 'termin', 'termine'])) {
+            return Instances::parse($segments);
         }
 
         $query = $segments;

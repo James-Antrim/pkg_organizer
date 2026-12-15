@@ -20,7 +20,7 @@ use THM\Organizer\Tables\{InstanceParticipants as PTable, InstancePersons as Res
 /**
  * Provides functions for XML instance validation and modeling.
  */
-class Instances extends ResourceHelper
+class Instances extends ResourceHelper implements Routable
 {
     /**
      * Layout constants
@@ -121,6 +121,55 @@ class Instances extends ResourceHelper
         $booking = self::booking($instanceID);
 
         return $booking->id;
+    }
+
+    /** @inheritDoc */
+    public static function build(array &$query): array
+    {
+        if ($query['view'] === 'instances') {
+
+            // Only the query option is needed for further processing of menu items
+            $menuQuery = ['option' => 'com_organizer', 'view' => 'instances'];
+            if ($itemID = $query['Itemid'] ?? null and $menu = Application::menuItem($itemID) and $menu->query === $menuQuery) {
+                Routing::cleanQuery($query);
+                return [];
+            }
+            unset($query['Itemid']);
+
+            // TODO: dynamic ínstances
+            return $query;
+        }
+
+        $instance = new Instance();
+        if ((!$instanceID = $query['id'] ?? null and !$instanceID = $query['instanceID'] ?? null) or !$instance->load($instanceID)) {
+            return $query;
+        }
+
+        unset($query['Itemid']);
+        unset($query['view']);
+
+        if (empty($query['lang']) or $query['lang'] === '*' or $query['lang'] === 'de-DE') {
+            $edit = 'bearbeiten';
+            $view = 'termin';
+        }
+        elseif ($query['lang'] === 'en-GB') {
+            $edit = 'edit';
+            $view = 'appointment';
+        }
+        else {
+            $edit = 'bearbeiten';
+            $view = 'termin';
+        }
+
+        $segments = ['id' => $query['id'], 'view' => $view];
+
+        if (!empty($query['layout']) and $query['layout'] === 'edit') {
+            $segments['layout'] = $edit;
+        }
+
+        Routing::cleanQuery($query);
+
+        return $segments;
     }
 
     /**
@@ -1206,6 +1255,38 @@ class Instances extends ResourceHelper
         return $name;
     }
 
+    /** @inheritDoc */
+    public static function parse(array &$segments): array
+    {
+        $view = array_shift($segments);
+
+        if (in_array($view, ['termine', 'instances'])) {
+            return [];
+        }
+
+        // id
+        // id/layout
+
+        if (!$id = array_shift($segments)) {
+            return [];
+        }
+
+        Input::set('view', 'instance');
+
+        $query = [
+            'id'     => $id,
+            'option' => 'com_organizer',
+            'view'   => 'instance',
+        ];
+
+        if ($segments and $layout = array_shift($segments) and in_array($layout, Routing::LAYOUTS['edit'])) {
+            Input::set('layout', 'edit');
+            $query['layout'] = 'edit';
+        }
+
+        return $query;
+    }
+
     /**
      * Sets the instance's participation properties:
      * - 'bookmarked'  - the user has added the instance to their schedule
@@ -1312,6 +1393,12 @@ class Instances extends ResourceHelper
         }
 
         $instance['resources'] = $persons;
+    }
+
+    /** @inheritDoc */
+    public static function preprocess(array $query): array
+    {
+        return $query;
     }
 
     /**
