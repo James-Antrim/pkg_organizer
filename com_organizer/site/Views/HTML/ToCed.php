@@ -11,9 +11,10 @@
 
 namespace THM\Organizer\Views\HTML;
 
+use Joomla\CMS\Uri\Uri;
 use Joomla\CMS\HTML\Helpers\Sidebar;
 use THM\Organizer\Adapters\{Application, Document, Text};
-use THM\Organizer\Helpers\{Can, Organizations, Routing};
+use THM\Organizer\Helpers\{Can, Organizations};
 
 /**
  * Adds a function for an administrative menu / table of contents
@@ -32,7 +33,7 @@ trait ToCed
 
         Sidebar::addEntry(
             '<span class="icon-home"></span> Organizer',
-            Routing::getViewURL('organizer'),
+            $this->menURL('organizer'),
             $viewName === 'organizer'
         );
 
@@ -46,27 +47,27 @@ trait ToCed
             $items = [];
 
             $items[Text::_('CATEGORIES')]      = [
-                'url'    => Routing::getViewURL('categories'),
+                'url'    => $this->menURL('categories'),
                 'active' => $viewName === 'categories'
             ];
             $items[Text::_('COURSES')]         = [
-                'url'    => Routing::getViewURL('courses'),
+                'url'    => $this->menURL('courses'),
                 'active' => $viewName === 'courses'
             ];
             $items[Text::_('EVENT_TEMPLATES')] = [
-                'url'    => Routing::getViewURL('events'),
+                'url'    => $this->menURL('events'),
                 'active' => $viewName === 'events'
             ];
             $items[Text::_('GROUPS')]          = [
-                'url'    => Routing::getViewURL('groups'),
+                'url'    => $this->menURL('groups'),
                 'active' => $viewName === 'groups'
             ];
             $items[Text::_('SCHEDULES')]       = [
-                'url'    => Routing::getViewURL('schedules'),
+                'url'    => $this->menURL('schedules'),
                 'active' => $viewName === 'schedules'
             ];
             $items[Text::_('UNITS')]           = [
-                'url'    => Routing::getViewURL('units'),
+                'url'    => $this->menURL('units'),
                 'active' => $viewName === 'units'
             ];
 
@@ -75,7 +76,7 @@ trait ToCed
             // Uploading a schedule should always be the first menu item and will never be the active submenu item.
             $prepend = [
                 '<span class="fa fa-plus"></span> ' . Text::_('IMPORT_SCHEDULE') => [
-                    'url'    => Routing::getViewURL('importschedule'),
+                    'url'    => $this->menURL('importschedule'),
                     'active' => false
                 ]
             ];
@@ -97,19 +98,19 @@ trait ToCed
             $items = [];
 
             $items[Text::_('FIELD_COLORS')] = [
-                'url'    => Routing::getViewURL('fieldcolors'),
+                'url'    => $this->menURL('fieldcolors'),
                 'active' => $viewName === 'fieldcolors'
             ];
             $items[Text::_('POOLS')]        = [
-                'url'    => Routing::getViewURL('pools'),
+                'url'    => $this->menURL('pools'),
                 'active' => $viewName === 'pools'
             ];
             $items[Text::_('PROGRAMS')]     = [
-                'url'    => Routing::getViewURL('programs'),
+                'url'    => $this->menURL('programs'),
                 'active' => $viewName === 'programs'
             ];
             $items[Text::_('SUBJECTS')]     = [
-                'url'    => Routing::getViewURL('subjects'),
+                'url'    => $this->menURL('subjects'),
                 'active' => $viewName === 'subjects'
             ];
             ksort($items);
@@ -126,7 +127,7 @@ trait ToCed
             Sidebar::addEntry($spanText);
             Sidebar::addEntry(
                 Text::_('PERSONS'),
-                Routing::getViewURL('persons'),
+                $this->menURL('persons'),
                 $viewName === 'persons'
             );
         }
@@ -140,31 +141,31 @@ trait ToCed
             $items = [];
 
             $items[Text::_('BUILDINGS')]      = [
-                'url'    => Routing::getViewURL('buildings'),
+                'url'    => $this->menURL('buildings'),
                 'active' => $viewName === 'buildings'
             ];
             $items[Text::_('CAMPUSES')]       = [
-                'url'    => Routing::getViewURL('campuses'),
+                'url'    => $this->menURL('campuses'),
                 'active' => $viewName === 'campuses'
             ];
             $items[Text::_('CLEANINGGROUPS')] = [
-                'url'    => Routing::getViewURL('cleaninggroups'),
+                'url'    => $this->menURL('cleaninggroups'),
                 'active' => $viewName === 'cleaninggroups'
             ];
             $items[Text::_('MONITORS')]       = [
-                'url'    => Routing::getViewURL('monitors'),
+                'url'    => $this->menURL('monitors'),
                 'active' => $viewName === 'monitors'
             ];
             $items[Text::_('ROOMS')]          = [
-                'url'    => Routing::getViewURL('rooms'),
+                'url'    => $this->menURL('rooms'),
                 'active' => $viewName === 'rooms'
             ];
             $items[Text::_('ROOM_KEYS')]      = [
-                'url'    => Routing::getViewURL('roomkeys'),
+                'url'    => $this->menURL('roomkeys'),
                 'active' => $viewName === 'roomkeys'
             ];
             $items[Text::_('ROOM_TYPES')]     = [
-                'url'    => Routing::getViewURL('roomtypes'),
+                'url'    => $this->menURL('roomtypes'),
                 'active' => $viewName === 'roomtypes'
             ];
             ksort($items);
@@ -183,67 +184,67 @@ trait ToCed
             $items = [];
 
             $items[Text::_('ATTENDANCE_TYPES')] = [
-                'url'    => Routing::getViewURL('attendancetypes'),
+                'url'    => $this->menURL('attendancetypes'),
                 'active' => $viewName === 'attendancetypes'
             ];
             $items[Text::_('COLORS')]           = [
-                'url'    => Routing::getViewURL('colors'),
+                'url'    => $this->menURL('colors'),
                 'active' => $viewName === 'colors'
             ];
             $items[Text::_('DEGREES')]          = [
-                'url'    => Routing::getViewURL('degrees'),
+                'url'    => $this->menURL('degrees'),
                 'active' => $viewName === 'degrees'
             ];
             $items[Text::_('FIELDS')]           = [
-                'url'    => Routing::getViewURL('fields'),
+                'url'    => $this->menURL('fields'),
                 'active' => $viewName === 'fields'
             ];
             $items[Text::_('FOCI')]             = [
-                'url'    => Routing::getViewURL('foci'),
+                'url'    => $this->menURL('foci'),
                 'active' => $viewName === 'foci'
             ];
             $items[Text::_('GRIDS')]            = [
-                'url'    => Routing::getViewURL('grids'),
+                'url'    => $this->menURL('grids'),
                 'active' => $viewName === 'grids'
             ];
             $items[Text::_('HOLIDAYS')]         = [
-                'url'    => Routing::getViewURL('holidays'),
+                'url'    => $this->menURL('holidays'),
                 'active' => $viewName === 'holidays'
             ];
             $items[Text::_('METHODS')]          = [
-                'url'    => Routing::getViewURL('methods'),
+                'url'    => $this->menURL('methods'),
                 'active' => $viewName === 'methods'
             ];
             $items[Text::_('MINORS')]           = [
-                'url'    => Routing::getViewURL('minors'),
+                'url'    => $this->menURL('minors'),
                 'active' => $viewName === 'minors'
             ];
             $items[Text::_('NOMINA')]           = [
-                'url'    => Routing::getViewURL('nomina'),
+                'url'    => $this->menURL('nomina'),
                 'active' => $viewName === 'nomina'
             ];
             $items[Text::_('ORGANIZATIONS')]    = [
-                'url'    => Routing::getViewURL('organizations'),
+                'url'    => $this->menURL('organizations'),
                 'active' => $viewName === 'organizations'
             ];
             $items[Text::_('PARTICIPANTS')]     = [
-                'url'    => Routing::getViewURL('participants'),
+                'url'    => $this->menURL('participants'),
                 'active' => $viewName === 'participants'
             ];
             $items[Text::_('PROGRAM_FORMS')]    = [
-                'url'    => Routing::getViewURL('programforms'),
+                'url'    => $this->menURL('programforms'),
                 'active' => $viewName === 'programforms'
             ];
             $items[Text::_('PROGRAM_TYPES')]    = [
-                'url'    => Routing::getViewURL('programtypes'),
+                'url'    => $this->menURL('programtypes'),
                 'active' => $viewName === 'programtypes'
             ];
             $items[Text::_('RUNS')]             = [
-                'url'    => Routing::getViewURL('runs'),
+                'url'    => $this->menURL('runs'),
                 'active' => $viewName === 'runs'
             ];
             $items[Text::_('TERMS')]            = [
-                'url'    => Routing::getViewURL('terms'),
+                'url'    => $this->menURL('terms'),
                 'active' => $viewName === 'terms'
             ];
             ksort($items);
@@ -254,5 +255,15 @@ trait ToCed
         }
 
         $this->sidebar = Sidebar::render();
+    }
+
+    /**
+     * Creates the menu url.
+     * @param string $view
+     * @return string
+     */
+    private function menURL(string $view): string
+    {
+        return Uri::base() . '?option=com_organizer&view=' . strtolower($view);
     }
 }
