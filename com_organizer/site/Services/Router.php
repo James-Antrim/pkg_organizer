@@ -14,7 +14,7 @@ use Joomla\CMS\Application\CMSApplication;
 use Joomla\CMS\Component\Router\RouterView;
 use Joomla\CMS\Menu\AbstractMenu;
 use Joomla\Database\DatabaseInterface;
-use THM\Organizer\Services\Rules\MenuRules;
+use THM\Organizer\Helpers\Routing as Helper;
 
 /** @inheritDoc */
 class Router extends RouterView
@@ -31,18 +31,25 @@ class Router extends RouterView
     public function __construct(CMSApplication $app, AbstractMenu $menu, DatabaseInterface $database)
     {
         $this->database = $database;
-        /**
-         * Instance
-         * -stand-alone only => new tab
-         */
-        /**
-         * Instances
-         * -stand-alone or under campus, department, category, group, person or room
-         * -layouts: list default
-         */
         parent::__construct($app, $menu);
+    }
 
-        $this->attachRule(new MenuRules($this));
+    /** @inheritDoc */
+    public function preprocess($query): array
+    {
+        return Helper::preprocess($query);
+    }
+
+    /** @inheritDoc */
+    public function build(&$query): array
+    {
+        return Helper::build($query);
+    }
+
+    /** @inheritDoc */
+    public function parse(&$segments): array
+    {
+        return Helper::parse($segments);
     }
 }
 /*

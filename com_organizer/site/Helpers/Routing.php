@@ -14,10 +14,33 @@ use Joomla\CMS\Uri\Uri;
 use THM\Organizer\Adapters\{Application, Input};
 
 /**
- * Class provides generalized functions useful for several component files.
+ * Class provides routing functions from a centrally available access point.
  */
-class Routing
+class Routing implements Routable
 {
+
+    /** @inheritDoc */
+    public static function preprocess(array $query): array
+    {
+        return $query;
+    }
+
+
+    /** @inheritDoc */
+    public static function build(array &$query): array
+    {
+        $segments = $query;
+        return $segments;
+    }
+
+
+    /** @inheritDoc */
+    public static function parse(array &$segments): array
+    {
+        $query = $segments;
+        return $query;
+    }
+
     /**
      * Builds the base url for redirection
      * @return string the root url to redirect to
@@ -41,8 +64,8 @@ class Routing
     /**
      * Generates a link to a controller function.
      *
-     * @param   string  $task  the controller and function to be accessed
-     * @param   int     $id    the optional id of the resource to be displayed in the view
+     * @param string $task the controller and function to be accessed
+     * @param int    $id   the optional id of the resource to be displayed in the view
      *
      * @return string the task url
      */
@@ -60,8 +83,8 @@ class Routing
     /**
      * Generates a link to a view.
      *
-     * @param   string  $view  the view to be accessed
-     * @param   int     $id    the optional id of the resource to be displayed in the view
+     * @param string $view the view to be accessed
+     * @param int    $id   the optional id of the resource to be displayed in the view
      *
      * @return string the view url
      */
@@ -76,3 +99,12 @@ class Routing
         return $url;
     }
 }
+/*
+AttendanceType/s
+Building/s
+Campus/es
+Category/ies
+Checkin
+CleaningGroup/s
+Color/s
+*/
