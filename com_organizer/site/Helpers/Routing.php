@@ -18,27 +18,34 @@ use THM\Organizer\Adapters\{Application, Input};
  */
 class Routing implements Routable
 {
-
-    /** @inheritDoc */
-    public static function preprocess(array $query): array
-    {
-        return $query;
-    }
-
+    public const LAYOUTS = ['edit' => ['bearbeiten', 'edit']];
 
     /** @inheritDoc */
     public static function build(array &$query): array
     {
-        $segments = $query;
-        return $segments;
+        if (!$view = $query['view'] ?? null) {
+            return $query;
+        }
+
+        return match ($view) {
+            'subject', 'subjects' => Subjects::build($query),
+            default => $query,
+        };
     }
 
-
-    /** @inheritDoc */
-    public static function parse(array &$segments): array
+    /**
+     * Removes all query items except option after segment translation has completed.
+     * @param array $query
+     * @return void
+     */
+    public static function cleanQuery(array &$query): void
     {
-        $query = $segments;
-        return $query;
+        foreach (array_keys($query) as $key) {
+            if ($key === 'option') {
+                continue;
+            }
+            unset($query[$key]);
+        }
     }
 
     /**
@@ -97,6 +104,27 @@ class Routing implements Routable
         }
 
         return $url;
+    }
+
+    /** @inheritDoc */
+    public static function parse(array &$segments): array
+    {
+        if (!$segments) {
+            return [];
+        }
+
+        if (in_array($segments[0], ['modul', 'module', 'subject', 'subjects'])) {
+            return Subjects::parse($segments);
+        }
+
+        $query = $segments;
+        return $query;
+    }
+
+    /** @inheritDoc */
+    public static function preprocess(array $query): array
+    {
+        return $query;
     }
 }
 /*

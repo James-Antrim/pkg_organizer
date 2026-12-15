@@ -18,7 +18,7 @@ use THM\Organizer\Tables\{Prerequisites, SubjectMethods, SubjectPersons, Subject
 /**
  * Provides general functions for subject access checks, data retrieval and display.
  */
-class Subjects extends Curricula implements Subordinate
+class Subjects extends Curricula implements Routable, Subordinate
 {
     private const POST = 0, PRE = 1;
 
@@ -94,6 +94,64 @@ class Subjects extends Curricula implements Subordinate
         }
 
         return 1;
+    }
+
+    /** @inheritDoc */
+    public static function build(array &$query): array
+    {
+        if ($query['view'] === 'subjects') {
+
+            // Only the query option is needed for further processing of menu items
+            $menuQuery = ['option' => 'com_organizer', 'view' => 'subjects'];
+            if ($itemID = $query['Itemid'] ?? null and $menu = Application::menuItem($itemID) and $menu->query === $menuQuery) {
+                Routing::cleanQuery($query);
+                return [];
+            }
+            unset($query['Itemid']);
+
+            // TODO: dynamic subjects
+            return $query;
+        }
+
+        $subject = new Table();
+        if ((!$subjectID = $query['id'] ?? null and !$subjectID = $query['subjectID'] ?? null) or !$subject->load($subjectID)) {
+            return $query;
+        }
+
+        unset($query['Itemid']);
+        unset($query['view']);
+
+        if (empty($query['lang']) or $query['lang'] === '*' or $query['lang'] === 'de-DE') {
+            $aliasColumn = 'alias_de';
+            $edit        = 'bearbeiten';
+            $view        = 'modul';
+        }
+        elseif ($query['lang'] === 'en-GB') {
+            $aliasColumn = 'alias_en';
+            $edit        = 'edit';
+            $view        = 'subject';
+        }
+        else {
+            $aliasColumn = 'alias_de';
+            $edit        = 'bearbeiten';
+            $view        = 'modul';
+        }
+
+        $segments = ['view' => $view];
+
+        if (isset($subject->$aliasColumn) and $alias = $subject->$aliasColumn) {
+            $segments['alias'] = $alias;
+        }
+
+        $segments['id'] = $query['id'];
+
+        if (!empty($query['layout']) and $query['layout'] === 'edit') {
+            $segments['layout'] = $edit;
+        }
+
+        Routing::cleanQuery($query);
+
+        return $segments;
     }
 
     /**
@@ -510,6 +568,46 @@ class Subjects extends Curricula implements Subordinate
         ];
     }
 
+    /** @inheritDoc */
+    public static function parse(array &$segments): array
+    {
+        //['modul', 'module', 'subject', 'subjects']
+        $view = array_shift($segments);
+
+        if (in_array($view, ['module', 'subjects'])) {
+            return [];
+        }
+
+        // id
+        // id/layout
+        // alias/id/layout
+
+        $id = array_shift($segments);
+
+        if (!is_numeric($id)) {
+            $id = array_shift($segments);
+        }
+
+        if (empty($id)) {
+            return [];
+        }
+
+        Input::set('view', 'subject');
+
+        $query = [
+            'id'     => $id,
+            'option' => 'com_organizer',
+            'view'   => 'subject',
+        ];
+
+        if ($segments and $layout = array_shift($segments) and in_array($layout, Routing::LAYOUTS['edit'])) {
+            Input::set('layout', 'edit');
+            $query['layout'] = 'edit';
+        }
+
+        return $query;
+    }
+
     /**
      * Retrieves the persons associated with a given subject and their respective roles for it.
      *
@@ -654,6 +752,12 @@ class Subjects extends Curricula implements Subordinate
         ksort($options);
 
         return $options;
+    }
+
+    /** @inheritDoc */
+    public static function preprocess(array $query): array
+    {
+        return $query;
     }
 
     /**
