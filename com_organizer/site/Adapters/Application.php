@@ -434,6 +434,17 @@ class Application
     }
 
     /**
+     * Gets the name of the current running application.
+     * @return  string
+     */
+    public static function name(): string
+    {
+        /** @var CMSApplication $app */
+        $app = self::instance();
+        return $app->getName();
+    }
+
+    /**
      * Gets the parameter object for the component
      *
      * @param string $extension the component name.
