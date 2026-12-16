@@ -659,14 +659,14 @@ abstract class Curricula extends Associated implements Documentable, Selectable
      *
      * @return string  string representing the associated program(s)
      */
-    public static function programName(int $resourceID): string
+    public static function programName(int $resourceID, string $tag = ''): string
     {
         if (!$programs = self::programs($resourceID)) {
             return Text::_('NO_PROGRAMS');
         }
 
         if (count($programs) === 1) {
-            return Programs::name($programs[0]['programID']);
+            return Programs::name($programs[0]['programID'], $tag);
         }
         else {
             return Text::_('MULTIPLE_PROGRAMS');
