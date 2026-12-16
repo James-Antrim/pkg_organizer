@@ -14,12 +14,13 @@ use Joomla\Database\{DatabaseQuery, ParameterType};
 use stdClass;
 use THM\Organizer\Adapters\{Application, Database as DB, HTML, Input, Text};
 use THM\Organizer\Controllers\Subject;
+use THM\Organizer\Tables;
 use THM\Organizer\Tables\Curricula as Table;
 
 /**
  * Class contains methods and method stubs useful in the context of nested curriculum resources.
  */
-abstract class Curricula extends Associated implements Documentable, Selectable
+abstract class Curricula extends Associated implements Documentable, Routable, Selectable
 {
     private const DRAFT = 'In Bearbeitung', POOL = 'K', SUBJECT = 'M';
 
@@ -209,6 +210,47 @@ abstract class Curricula extends Associated implements Documentable, Selectable
         }
 
         return $items;
+    }
+
+    /** @inheritDoc */
+    public static function build(array &$query): array
+    {
+        // Only the query option is needed for further processing of menu items
+        $menuQuery = ['option' => 'com_organizer', 'view' => 'subjects'];
+        if ($itemID = $query['Itemid'] ?? null and $menu = Application::menuItem($itemID) and $menu->query === $menuQuery) {
+            Routing::cleanQuery($query);
+            return [];
+        }
+
+        // Only with context
+        if (!$programID = $query['programID'] ?? null or !$program = new Tables\Programs() or !$program->load($programID)) {
+            return [];
+        }
+
+        unset($query['Itemid']);
+
+        $language = $query['lang'] ?? null;
+
+        switch ($language) {
+            case 'en-GB':
+                $context = 'degree-programs';
+                $alias   = Text::urlSafe(Programs::name($programID, 'en'));
+                break;
+            default:
+                $context = 'studiengaenge';
+                $alias   = Text::urlSafe(Programs::name($programID, 'de'));
+        }
+
+        Routing::cleanQuery($query);
+
+        Routing::cleanQuery($query);
+
+        return [
+            'context' => $context,
+            'alias'   => $alias,
+            'id'      => $programID,
+            'view'    => 'curriculum',
+        ];
     }
 
     /**
@@ -608,6 +650,39 @@ abstract class Curricula extends Associated implements Documentable, Selectable
         }
 
         return $ids;
+    }
+
+    /** @inheritDoc */
+    public static function parse(array &$segments): array
+    {
+        // context/alias/id/view
+        array_shift($segments);
+        array_shift($segments);
+        $id = array_shift($segments);
+
+        if (empty($id) or !is_numeric($id)) {
+            return [];
+        }
+
+        Input::set('view', 'curriculum');
+        $query = [
+            'option'    => 'com_organizer',
+            'programID' => $id,
+            'view'      => 'subject',
+        ];
+
+        if ($segments and $layout = array_shift($segments) and in_array($layout, Routing::LAYOUTS['edit'])) {
+            Input::set('layout', 'edit');
+            $query['layout'] = 'edit';
+        }
+
+        return $query;
+    }
+
+    /** @inheritDoc */
+    public static function preprocess(array $query): array
+    {
+        return $query;
     }
 
     /**

@@ -11,7 +11,7 @@
 namespace THM\Organizer\Models;
 
 use Joomla\Database\DatabaseQuery;
-use THM\Organizer\Adapters\{Application, Database as DB, Input, Text, User};
+use THM\Organizer\Adapters\{Application, Database as DB, Input, Route, Text, User};
 use THM\Organizer\Helpers\{Events, Groups, Organizations, Persons, Pools, Roles, Subjects};
 use THM\Organizer\Helpers\{Categories as CHelper, Programs as PHelper};
 use THM\Organizer\Tables\{Categories as CTable, Degrees, Nomina, Programs as PTable};
@@ -20,6 +20,8 @@ use THM\Organizer\Tables\{Categories as CTable, Degrees, Nomina, Programs as PTa
 class Search extends ListModel
 {
     private array $authorized;
+
+    private string $baseURL = '?option=com_organizer&view';
 
     private array $filteredTerms = [];
 
@@ -656,8 +658,8 @@ class Search extends ListModel
                 $right = $resource['rgt'];
 
                 if ($left and $right and $right - $left >= 2) {
-                    $links['subjects']   = "?option=com_organizer&view=subjects&programID=$programID";
-                    $links['curriculum'] = "?option=com_organizer&view=curriculum&programID=$programID";
+                    $links['subjects']   = Route::_("$this->baseURL=subjects&programID=$programID");
+                    $links['curriculum'] = Route::_("$this->baseURL=curriculum&programID=$programID");
                 }
 
                 $organizationIDs = PHelper::organizationIDs($programID);
@@ -693,8 +695,8 @@ class Search extends ListModel
             }
 
             if ($categoryID) {
-                $links['grid'] = "?option=com_organizer&view=instances&categoryID=$categoryID&layout=grid";
-                $links['list'] = "?option=com_organizer&view=instances&categoryID=$categoryID&layout=list";
+                $links['grid'] = Route::_("$this->baseURL=instances&categoryID=$categoryID&layout=grid");
+                $links['list'] = Route::_("$this->baseURL=instances&categoryID=$categoryID&layout=list");
             }
 
             // Nothing to link => entry is pointless
@@ -733,7 +735,7 @@ class Search extends ListModel
                 $label       = Text::_('ORGANIZER_SUBJECT') . ': ';
                 $name        = Subjects::name($subjectID, true);
 
-                $links['subject_item'] = "?option=com_organizer&view=subject_item&id=$subjectID";
+                $links['subject'] = Route::_("$this->baseURL=subject&id=$subjectID");
             }
             else {
                 $description = Events::categoryNames($eventID);
@@ -743,8 +745,8 @@ class Search extends ListModel
             }
 
             if ($eventID) {
-                $links['grid'] = "?option=com_organizer&view=instances&eventID=$eventID&layout=grid";
-                $links['list'] = "?option=com_organizer&view=instances&eventID=$eventID&layout=list";
+                $links['grid'] = Route::_("$this->baseURL=instances&eventID=$eventID&layout=grid");
+                $links['list'] = Route::_("$this->baseURL=instances&eventID=$eventID&layout=list");
             }
 
             $results[$key] = [];
@@ -782,7 +784,7 @@ class Search extends ListModel
                 $right = $resource['rgt'];
 
                 if ($left and $right and $right - $left >= 2) {
-                    $links['subjects'] = "?option=com_organizer&view=subjects&poolID=$poolID";
+                    $links['subjects'] = Route::_("$this->baseURL=subjects&poolID=$poolID");
                 }
 
                 $description = Pools::programName($poolID);
@@ -796,8 +798,8 @@ class Search extends ListModel
             }
 
             if ($groupID) {
-                $links['grid'] = "?option=com_organizer&view=instances&groupID=$groupID&layout=grid";
-                $links['list'] = "?option=com_organizer&view=instances&groupID=$groupID&layout=list";
+                $links['grid'] = Route::_("$this->baseURL=instances&groupID=$groupID&layout=grid");
+                $links['list'] = Route::_("$this->baseURL=instances&groupID=$groupID&layout=list");
             }
 
             // Nothing to link => entry is pointless
@@ -827,8 +829,8 @@ class Search extends ListModel
         $organizations = [];
 
         foreach ($organizationIDs as $organizationID) {
-            $links['grid'] = "?option=com_organizer&view=instances&organizationID=$organizationID&layout=grid";
-            $links['list'] = "?option=com_organizer&view=instances&organizationID=$organizationID&layout=list";
+            $links['grid'] = Route::_("$this->baseURL=instances&organizationID=$organizationID&layout=grid");
+            $links['list'] = Route::_("$this->baseURL=instances&organizationID=$organizationID&layout=list");
 
             $organizations[$organizationID]          = ['description' => ''];
             $organizations[$organizationID]['text']  = $label . Organizations::name($organizationID);
@@ -863,12 +865,12 @@ class Search extends ListModel
             $wedge           = ($organizationIDs and array_intersect($this->authorized, $organizationIDs));
 
             if ($coordinates or $teaches) {
-                $links['subjects'] = "?option=com_organizer&view=subjects&personID=$personID";
+                $links['subjects'] = Route::_("$this->baseURL=subjects&personID=$personID");
             }
 
             if ($identity or $released or $wedge) {
-                $links['grid'] = "?option=com_organizer&view=instances&personID=$personID&layout=grid";
-                $links['list'] = "?option=com_organizer&view=instances&personID=$personID&layout=list";
+                $links['grid'] = Route::_("$this->baseURL=instances&personID=$personID&layout=grid");
+                $links['list'] = Route::_("$this->baseURL=instances&personID=$personID&layout=list");
             }
 
             if ($links) {
@@ -912,8 +914,8 @@ class Search extends ListModel
             $rooms[$roomID]['description'] = "$description$capacity";
 
             $rooms[$roomID]['links'] = [
-                'grid' => "?option=com_organizer&view=instances&roomID={$room['id']}&layout=grid",
-                'list' => "?option=com_organizer&view=instances&roomID={$room['id']}&layout=list"
+                'grid' => Route::_("$this->baseURL=instances&roomID={$room['id']}&layout=grid"),
+                'list' => Route::_("$this->baseURL=instances&roomID={$room['id']}&layout=list"),
             ];
         }
 

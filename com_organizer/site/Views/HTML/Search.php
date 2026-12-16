@@ -53,7 +53,7 @@ class Search extends ListView
                     $icon = '<span class="icon-list"></span>';
                     $text = Text::_('SUBJECTS');
                     break;
-                case 'subject_item':
+                case 'subject':
                     $icon = '<span class="icon-book"></span>';
                     $text = Text::_('SUBJECT');
                     break;

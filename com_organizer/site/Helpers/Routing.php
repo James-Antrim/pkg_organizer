@@ -28,6 +28,7 @@ class Routing implements Routable
         }
 
         return match ($query['view']) {
+            'curriculum' => Curricula::build($query),
             'instance', 'instances' => Instances::build($query),
             'subject', 'subjects' => Subjects::build($query),
             default => [],
@@ -112,6 +113,10 @@ class Routing implements Routable
     {
         if (!$segments) {
             return [];
+        }
+
+        if (in_array('curriculum', $segments)) {
+            return Curricula::parse($segments);
         }
 
         foreach (['modul', 'module', 'subject', 'subjects'] as $view) {

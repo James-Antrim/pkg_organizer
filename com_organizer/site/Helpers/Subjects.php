@@ -13,7 +13,8 @@ namespace THM\Organizer\Helpers;
 use Joomla\Database\ParameterType;
 use stdClass;
 use THM\Organizer\Adapters\{Application, Database as DB, HTML, Input, Text, User};
-use THM\Organizer\Tables\{Prerequisites, SubjectMethods, SubjectPersons, Subjects as Table};
+use THM\Organizer\Tables;
+use THM\Organizer\Tables\Subjects as Table;
 
 /**
  * Provides general functions for subject access checks, data retrieval and display.
@@ -45,7 +46,7 @@ class Subjects extends Curricula implements Routable, Subordinate
             foreach ($coordinators as $coordinator) {
                 $coordinatorID = Persons::insert($coordinator->username, $coordinator->surnames, $coordinator->forenames, $coordinator->titles);
                 $spData        = ['personID' => $coordinatorID, 'role' => Persons::COORDINATES, 'subjectID' => $subjectID];
-                $table         = new SubjectPersons();
+                $table         = new Tables\SubjectPersons();
                 $table->save($spData);
             }
 
@@ -55,7 +56,7 @@ class Subjects extends Curricula implements Routable, Subordinate
             foreach ($teachers as $teacher) {
                 $teacherID = Persons::insert($teacher->username, $teacher->surnames, $teacher->forenames, $teacher->titles);
                 $spData    = ['personID' => $teacherID, 'role' => Persons::TEACHES, 'subjectID' => $subjectID];
-                $table     = new SubjectPersons();
+                $table     = new Tables\SubjectPersons();
                 $table->save($spData);
             }
         }
@@ -99,6 +100,8 @@ class Subjects extends Curricula implements Routable, Subordinate
     /** @inheritDoc */
     public static function build(array &$query): array
     {
+        $language = $query['lang'] ?? null;
+
         if ($query['view'] === 'subjects') {
 
             // Only the query option is needed for further processing of menu items
@@ -109,8 +112,37 @@ class Subjects extends Curricula implements Routable, Subordinate
             }
             unset($query['Itemid']);
 
-            // TODO: dynamic subjects
-            return $query;
+            $segments = [];
+            if ($personID = $query['personID'] ?? null and $person = new Tables\Persons() and $person->load($personID)) {
+                $segments          = match ($language) {
+                    'en-GB' => ['context' => 'persons'],
+                    default => ['context' => 'personen'],
+                };
+                $segments['alias'] = Text::urlSafe(Persons::lastNameFirst($personID));
+                $segments['id']    = $personID;
+            }
+            elseif ($poolID = $query['poolID'] ?? null and $pool = new Tables\Pools() and $pool->load($poolID)) {
+                $segments       = match ($language) {
+                    'en-GB' => ['context' => 'modulgruppen', 'alias' => Text::urlSafe(Pools::programName($poolID, 'en') . '-' . $pool->fullName_en)],
+                    default => ['context' => 'pools', 'alias' => Text::urlSafe(Pools::programName($poolID, 'de') . '-' . $pool->fullName_de)],
+                };
+                $segments['id'] = $poolID;
+            }
+            elseif ($programID = $query['programID'] ?? null and $program = new Tables\Programs() and $program->load($programID)) {
+                $segments       = match ($language) {
+                    'en-GB' => ['context' => 'degree-programs', 'alias' => Text::urlSafe(Programs::name($programID, 'en'))],
+                    default => ['context' => 'studiengaenge', 'alias' => Text::urlSafe(Programs::name($programID, 'de'))],
+                };
+                $segments['id'] = $programID;
+            }
+
+            $segments['view'] = match ($language) {
+                'en-GB' => 'subjects',
+                default => 'module',
+            };
+
+            Routing::cleanQuery($query);
+            return $segments;
         }
 
         $subject = new Table();
@@ -121,29 +153,22 @@ class Subjects extends Curricula implements Routable, Subordinate
         unset($query['Itemid']);
         unset($query['view']);
 
-        if (empty($query['lang']) or $query['lang'] === '*' or $query['lang'] === 'de-DE') {
-            $aliasColumn = 'alias_de';
-            $edit        = 'bearbeiten';
-            $view        = 'modul';
-        }
-        elseif ($query['lang'] === 'en-GB') {
-            $aliasColumn = 'alias_en';
-            $edit        = 'edit';
-            $view        = 'subject';
-        }
-        else {
-            $aliasColumn = 'alias_de';
-            $edit        = 'bearbeiten';
-            $view        = 'modul';
+        switch ($language) {
+            case 'en-GB':
+                $column = 'fullName_en';
+                $edit   = 'edit';
+                $view   = 'subject';
+                break;
+            default:
+                $column = 'fullName_de';
+                $edit   = 'bearbeiten';
+                $view   = 'modul';
         }
 
         $segments = ['view' => $view];
 
-        if (isset($subject->$aliasColumn) and $alias = $subject->$aliasColumn) {
-            $segments['alias'] = $alias;
-        }
-
-        $segments['id'] = $query['id'];
+        $segments['alias'] = Text::urlSafe($subject->$column);
+        $segments['id']    = $query['id'];
 
         if (!empty($query['layout']) and $query['layout'] === 'edit') {
             $segments['layout'] = $edit;
@@ -571,29 +596,41 @@ class Subjects extends Curricula implements Routable, Subordinate
     /** @inheritDoc */
     public static function parse(array &$segments): array
     {
-        //['modul', 'module', 'subject', 'subjects']
-        $view = array_shift($segments);
+        if (($key = array_search('module', $segments)) !== false or ($key = array_search('subjects', $segments)) !== false) {
+            unset($segments[$key]);
+            $query = ['option' => 'com_organizer', 'view' => 'subjects'];
+            Input::set('view', 'subjects');
 
-        if (in_array($view, ['module', 'subjects'])) {
-            return [];
+            switch (count($segments)) {
+                case 2:
+                    [$context, $id] = $segments;
+                    if ($context = self::resolveContext($context)) {
+                        $query[$context] = $id;
+                    }
+                    break;
+                case 3:
+                    $context = $segments[0];
+                    $id      = $segments[2];
+                    if ($context = self::resolveContext($context)) {
+                        $query[$context] = $id;
+                    }
+                    break;
+            }
+
+            $segments = [];
+            return $query;
         }
 
-        // id
-        // id/layout
-        // alias/id/layout
-
+        // view/alias/id/
+        array_shift($segments);
+        array_shift($segments);
         $id = array_shift($segments);
 
-        if (!is_numeric($id)) {
-            $id = array_shift($segments);
-        }
-
-        if (empty($id)) {
+        if (empty($id) or !is_numeric($id)) {
             return [];
         }
 
         Input::set('view', 'subject');
-
         $query = [
             'id'     => $id,
             'option' => 'com_organizer',
@@ -754,12 +791,6 @@ class Subjects extends Curricula implements Routable, Subordinate
         return $options;
     }
 
-    /** @inheritDoc */
-    public static function preprocess(array $query): array
-    {
-        return $query;
-    }
-
     /**
      * Filters subject ranges to those relevant to the given program contexts.
      *
@@ -821,6 +852,21 @@ class Subjects extends Curricula implements Routable, Subordinate
         $query = DB::query()->delete(DB::qn('#__organizer_subject_methods'))->where(DB::qc('subjectID', $subjectID));
         DB::set($query);
         DB::execute();
+    }
+
+    /**
+     * Resolves instances resource context to an appropriate parameter name
+     * @param string $context
+     * @return string
+     */
+    private static function resolveContext(string $context): string
+    {
+        return match ($context) {
+            'personen', 'persons' => 'personID',
+            'pools', 'modulgruppen' => 'poolID',
+            'degree-programs', 'studiengaenge' => 'programID',
+            default => '',
+        };
     }
 
     /**
@@ -934,7 +980,7 @@ class Subjects extends Curricula implements Routable, Subordinate
             }
             array_filter($methods);
             foreach ($methods as $index => $methodID) {
-                $subjectMethod            = new SubjectMethods();
+                $subjectMethod            = new Tables\SubjectMethods();
                 $subjectMethod->methodID  = $methodID;
                 $subjectMethod->subjectID = $subjectID;
                 $subjectMethod->sws       = $matches[1][$index];
@@ -951,7 +997,7 @@ class Subjects extends Curricula implements Routable, Subordinate
             }
             array_filter($methods);
             foreach ($methods as $index => $methodID) {
-                $subjectMethod            = new SubjectMethods();
+                $subjectMethod            = new Tables\SubjectMethods();
                 $subjectMethod->methodID  = $methodID;
                 $subjectMethod->subjectID = $subjectID;
                 $subjectMethod->sws       = $matches[2][$index];
@@ -966,7 +1012,7 @@ class Subjects extends Curricula implements Routable, Subordinate
             $methods[] = DB::integer();
             array_filter($methods);
             foreach ($methods as $methodID) {
-                $subjectMethod            = new SubjectMethods();
+                $subjectMethod            = new Tables\SubjectMethods();
                 $subjectMethod->methodID  = $methodID;
                 $subjectMethod->subjectID = $subjectID;
                 $subjectMethod->sws       = $sws;
@@ -1160,7 +1206,7 @@ class Subjects extends Curricula implements Routable, Subordinate
 
             foreach ($prerequisiteIDs as $prerequisiteID) {
                 foreach ($subjectIDs as $subjectID) {
-                    $table = new Prerequisites();
+                    $table = new Tables\Prerequisites();
                     if (!$table->load(['prerequisiteID' => $prerequisiteID, 'subjectID' => $subjectID])) {
                         $table->prerequisiteID = $prerequisiteID;
                         $table->subjectID      = $subjectID;
