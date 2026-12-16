@@ -12,10 +12,9 @@ namespace THM\Organizer\Helpers;
 
 use Joomla\Database\{DatabaseQuery, ParameterType};
 use Joomla\Utilities\ArrayHelper;
-use THM\Organizer\Adapters\{Application, Database as DB, Input, User};
+use THM\Organizer\Adapters\{Application, Database as DB, Input, Text, User};
+use THM\Organizer\Helpers;
 use THM\Organizer\Tables;
-use THM\Organizer\Tables\{Blocks as Block, Instances as Instance};
-use THM\Organizer\Tables\{InstanceParticipants as PTable, InstancePersons as Responsibility};
 
 /**
  * Provides functions for XML instance validation and modeling.
@@ -76,12 +75,12 @@ class Instances extends ResourceHelper implements Routable
      *
      * @param int $instanceID the id of the instance
      *
-     * @return Block
+     * @return Tables\Blocks
      */
-    public static function block(int $instanceID): Block
+    public static function block(int $instanceID): Tables\Blocks
     {
-        $block    = new Block();
-        $instance = new Instance();
+        $block    = new Tables\Blocks();
+        $instance = new Tables\Instances();
 
         if ($instance->load($instanceID) and $blockID = $instance->blockID) {
             $block->load($blockID);
@@ -126,6 +125,9 @@ class Instances extends ResourceHelper implements Routable
     /** @inheritDoc */
     public static function build(array &$query): array
     {
+        $language = $query['lang'] ?? null;
+        $layout   = $query['layout'] ?? null;
+
         if ($query['view'] === 'instances') {
 
             // Only the query option is needed for further processing of menu items
@@ -136,11 +138,66 @@ class Instances extends ResourceHelper implements Routable
             }
             unset($query['Itemid']);
 
-            // TODO: dynamic ínstances
-            return $query;
+            $segments = [];
+            if ($categoryID = $query['categoryID'] ?? null and $category = new Tables\Categories() and $category->load($categoryID)) {
+                $segments       = match ($language) {
+                    'en-GB' => ['context' => 'event-categories', 'alias' => Text::urlSafe($category->name_en)],
+                    default => ['context' => 'veranstaltungskategorien', 'alias' => Text::urlSafe($category->name_de)],
+                };
+                $segments['id'] = $categoryID;
+            }
+            elseif ($eventID = $query['eventID'] ?? null and $event = new Tables\Events() and $event->load($eventID)) {
+                $segments       = match ($language) {
+                    'en-GB' => ['context' => 'events', 'alias' => Text::urlSafe($event->name_en)],
+                    default => ['context' => 'veranstaltungen', 'alias' => Text::urlSafe($event->name_de)],
+                };
+                $segments['id'] = $eventID;
+            }
+            elseif ($groupID = $query['groupID'] ?? null and $group = new Tables\Groups() and $group->load($groupID)) {
+                $segments       = match ($language) {
+                    'en-GB' => ['context' => 'event-groups', 'alias' => Text::urlSafe($group->fullName_en)],
+                    default => ['context' => 'veranstaltungsgruppen', 'alias' => Text::urlSafe($group->fullName_de)],
+                };
+                $segments['id'] = $groupID;
+            }
+            elseif ($organizationID = $query['organizationID'] ?? null and $organization = new Tables\Organizations() and $organization->load($organizationID)) {
+                $segments       = match ($language) {
+                    'en-GB' => ['context' => 'organizations', 'alias' => Text::urlSafe($organization->name_en)],
+                    default => ['context' => 'organisationen', 'alias' => Text::urlSafe($organization->name_de)],
+                };
+                $segments['id'] = $organizationID;
+            }
+            elseif ($personID = $query['personID'] ?? null and $person = new Tables\Persons() and $person->load($personID)) {
+                $segments          = match ($language) {
+                    'en-GB' => ['context' => 'persons'],
+                    default => ['context' => 'personen'],
+                };
+                $segments['alias'] = Text::urlSafe(Helpers\Persons::lastNameFirst($personID));
+                $segments['id']    = $personID;
+            }
+            elseif ($roomID = $query['roomID'] ?? null and $room = new Tables\Rooms() and $room->load($roomID)) {
+                $segments         = match ($language) {
+                    'en-GB' => ['context' => 'rooms'],
+                    default => ['context' => 'raeume'],
+                };
+                $segments['code'] = $room->code;
+                $segments['id']   = $roomID;
+            }
+
+            $segments['view'] = match ($language) {
+                'en-GB' => 'appointments',
+                default => 'termine',
+            };
+
+            $segments['layout'] = match ($language) {
+                'en-GB' => ($layout === 'grid') ? 'grid' : 'list',
+                default => ($layout === 'grid') ? 'raster' : 'liste',
+            };
+            Routing::cleanQuery($query);
+            return $segments;
         }
 
-        $instance = new Instance();
+        $instance = new Tables\Instances();
         if ((!$instanceID = $query['id'] ?? null and !$instanceID = $query['instanceID'] ?? null) or !$instance->load($instanceID)) {
             return $query;
         }
@@ -148,22 +205,19 @@ class Instances extends ResourceHelper implements Routable
         unset($query['Itemid']);
         unset($query['view']);
 
-        if (empty($query['lang']) or $query['lang'] === '*' or $query['lang'] === 'de-DE') {
-            $edit = 'bearbeiten';
-            $view = 'termin';
-        }
-        elseif ($query['lang'] === 'en-GB') {
-            $edit = 'edit';
-            $view = 'appointment';
-        }
-        else {
-            $edit = 'bearbeiten';
-            $view = 'termin';
+        switch ($language) {
+            case 'en-GB':
+                $edit = 'edit';
+                $view = 'appointment';
+                break;
+            default:
+                $edit = 'bearbeiten';
+                $view = 'termin';
         }
 
         $segments = ['id' => $query['id'], 'view' => $view];
 
-        if (!empty($query['layout']) and $query['layout'] === 'edit') {
+        if ($layout === 'edit') {
             $segments['layout'] = $edit;
         }
 
@@ -782,7 +836,7 @@ class Instances extends ResourceHelper implements Routable
      */
     public static function getRoleID(int $instanceID, int $personID): int
     {
-        $responsibility = new Responsibility();
+        $responsibility = new Tables\InstancePersons();
 
         if ($responsibility->load(['instanceID' => $instanceID, 'personID' => $personID])) {
             return $responsibility->roleID;
@@ -821,7 +875,7 @@ class Instances extends ResourceHelper implements Routable
      */
     public static function groupIDs(int $instanceID): array
     {
-        $instance = new Instance();
+        $instance = new Tables\Instances();
         if (!$instance->load($instanceID)) {
             return [];
         }
@@ -946,7 +1000,7 @@ class Instances extends ResourceHelper implements Routable
     {
         $tag = Application::tag();
 
-        $table = new Instance();
+        $table = new Tables\Instances();
         if (!$table->load($instanceID)) {
             return [];
         }
@@ -968,7 +1022,7 @@ class Instances extends ResourceHelper implements Routable
 
         unset($table);
 
-        $table = new Block();
+        $table = new Tables\Blocks();
 
         if (!$table->load($instance['blockID'])) {
             return [];
@@ -1062,7 +1116,7 @@ class Instances extends ResourceHelper implements Routable
         }
 
         if ($participantID = User::id()) {
-            $participantsTable = new PTable();
+            $participantsTable = new Tables\InstanceParticipants();
             if ($participantsTable->load(['instanceID' => $instanceID, 'participantID' => $participantID])) {
                 $instance['attended']           = $participantsTable->attended;
                 $instance['registrationStatus'] = 1;
@@ -1258,10 +1312,32 @@ class Instances extends ResourceHelper implements Routable
     /** @inheritDoc */
     public static function parse(array &$segments): array
     {
-        $view = array_shift($segments);
+        if (($key = array_search('appointments', $segments)) !== false or ($key = array_search('termine', $segments)) !== false) {
+            unset($segments[$key]);
+            $query = ['option' => 'com_organizer', 'view' => 'instances'];
+            Input::set('view', 'instances');
 
-        if (in_array($view, ['termine', 'instances'])) {
-            return [];
+            $layout          = in_array(array_pop($segments), ['grid', 'raster']) ? 'grid' : 'list';
+            $query['layout'] = $layout;
+            Input::set('layout', $layout);
+            switch (count($segments)) {
+                case 2:
+                    [$context, $id] = $segments;
+                    if ($context = self::resolveContext($context)) {
+                        $query[$context] = $id;
+                    }
+                    break;
+                case 3:
+                    $context = $segments[0];
+                    $id      = $segments[2];
+                    if ($context = self::resolveContext($context)) {
+                        $query[$context] = $id;
+                    }
+                    break;
+            }
+
+            $segments = [];
+            return $query;
         }
 
         // id
@@ -1283,6 +1359,8 @@ class Instances extends ResourceHelper implements Routable
             Input::set('layout', 'edit');
             $query['layout'] = 'edit';
         }
+
+        $segments = [];
 
         return $query;
     }
@@ -1313,7 +1391,7 @@ class Instances extends ResourceHelper implements Routable
             return;
         }
 
-        $participation = new PTable();
+        $participation = new Tables\InstanceParticipants();
         if ($participation->load(['instanceID' => $instance['instanceID'], 'participantID' => $userID])) {
             $instance['bookmarked'] = true;
             $instance['busy']       = true;
@@ -1323,7 +1401,7 @@ class Instances extends ResourceHelper implements Routable
         }
 
         // The times in the instance have been pretreated, so that the endTime is no longer valid for comparisons.
-        $block = new Block();
+        $block = new Tables\Blocks();
         if (!$block->load($instance['blockID'])) {
             $instance['busy'] = false;
 
@@ -1399,6 +1477,24 @@ class Instances extends ResourceHelper implements Routable
     public static function preprocess(array $query): array
     {
         return $query;
+    }
+
+    /**
+     * Resolves instances resource context to an appropriate parameter name
+     * @param string $context
+     * @return string
+     */
+    private static function resolveContext(string $context): string
+    {
+        return match ($context) {
+            'event-categories', 'veranstaltungskategorien' => 'categoryID',
+            'event-groups', 'veranstaltungsgruppen' => 'groupID',
+            'events', 'veranstaltungen' => 'eventID',
+            'organisationen', 'organizations' => 'organizationID',
+            'personen', 'persons' => 'personID',
+            'raeume', 'rooms' => 'roomID',
+            default => '',
+        };
     }
 
     /**
@@ -1661,7 +1757,7 @@ class Instances extends ResourceHelper implements Routable
             $registered = $registered + $result['registered'];
         }
 
-        $table = new Instance();
+        $table = new Tables\Instances();
         $table->load($instanceID);
 
         $updated = false;
