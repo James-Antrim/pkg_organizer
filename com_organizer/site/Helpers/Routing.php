@@ -114,16 +114,19 @@ class Routing implements Routable
             return [];
         }
 
-        if (in_array($segments[0], ['modul', 'module', 'subject', 'subjects'])) {
-            return Subjects::parse($segments);
+        foreach (['modul', 'module', 'subject', 'subjects'] as $view) {
+            if (in_array($view, $segments)) {
+                return Subjects::parse($segments);
+            }
         }
 
-        if (in_array($segments[0], ['instance', 'instances', 'termin', 'termine'])) {
-            return Instances::parse($segments);
+        foreach (['appointment', 'appointments', 'termin', 'termine'] as $view) {
+            if (in_array($view, $segments)) {
+                return Instances::parse($segments);
+            }
         }
 
-        $query = $segments;
-        return $query;
+        return [];
     }
 
     /** @inheritDoc */
