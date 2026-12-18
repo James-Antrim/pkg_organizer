@@ -11,7 +11,7 @@
 namespace THM\Organizer\Fields;
 
 use Joomla\CMS\Form\FormField;
-use THM\Organizer\Adapters\Text;
+use THM\Organizer\Adapters\{HTML, Text};
 
 /**
  * Class provides a field by which to add a participant to a given event related resource.
@@ -46,7 +46,7 @@ class AddParticipant extends FormField
             'title="' . Text::_('ADD_PARTICIPANT') . '"',
             'type="submit"'
         ];
-        $icon       = '<span class="icon-user-plus" aria-hidden="true"></span>';
+        $icon       = HTML::icon('fa fa-user-plus');
         $button     = '<button ' . implode(' ', $attributes) . '>' . $icon . '</button>';
         $container  = str_replace('XBUTTONX', $button, $container);
 

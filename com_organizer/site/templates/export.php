@@ -39,7 +39,8 @@ require_once 'header.php';
         <div class="controls">
             <input type="text" id="ics-url" class="ics-url" value="<?php echo $this->url; ?>"/>
             <button class="button-copy btn" onclick="<?php echo $script; ?>">
-                <span class="icon-copy"></span><?php echo Text::_('ORGANIZER_COPY'); ?>
+                <?php echo HTML::icon('fa fa-copy'); ?>
+                <?php echo Text::_('ORGANIZER_COPY'); ?>
             </button>
         </div>
     </div>

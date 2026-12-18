@@ -9,7 +9,7 @@
  * @link        www.thm.de
  */
 
-use THM\Organizer\Adapters\Text;
+use THM\Organizer\Adapters\{HTML, Text};
 
 ?>
 <div class="modal hide fade" id="modal-participation">
@@ -31,11 +31,11 @@ use THM\Organizer\Adapters\Text;
     </div>
     <div class="modal-footer">
         <button class="btn btn-primary" type="submit" onclick="Joomla.submitbutton('bookings.batch');">
-            <span aria-hidden="true" class="icon-loop"></span>
+            <?php echo HTML::icon('fa fa-sync'); ?>
             <?php echo Text::_('ORGANIZER_UPDATE'); ?>
         </button>
         <button class="btn" type="button" data-dismiss="modal">
-            <span aria-hidden="true" class="icon-cancel"></span>
+            <?php echo HTML::icon('fa fa-times'); ?>
             <?php echo Text::_('ORGANIZER_CANCEL'); ?>
         </button>
     </div>

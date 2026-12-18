@@ -94,7 +94,7 @@
       padding: .4rem .1rem;
 
       &.new {
-        .icon-warning-2::before {
+        .fa.fa-exclamation-triangle::before {
           color: #80ba24;
         }
       }
@@ -103,7 +103,7 @@
         color: #77858c;
         text-decoration: line-through;
 
-        .icon-warning-2::before {
+        .fa.fa-exclamation-triangle::before {
           color: #9c132e;
         }
 
@@ -119,7 +119,7 @@
       .grid-tools {
         margin-top: .4rem;
 
-        [class^="icon-"] {
+        i {
           font-size: 1.1rem;
           margin-right: .4rem;
         }

@@ -7,7 +7,7 @@ div.sidebar-nav {
 }
 
 div.sidebar-nav li {
-    padding: .1rem .2rem;
+    padding: 0.1rem 0.2rem;
 }
 
 div.sidebar-nav li:first-child {
@@ -15,8 +15,8 @@ div.sidebar-nav li:first-child {
 }
 
 div.sidebar-nav li:has(span.menu-spacer) {
-    background-color: #1f3047;
-    padding: .3rem .6rem;
+    background-color: hsl(214, 40%, 20%);
+    padding: 0.3rem 0.6rem;
 }
 
 div.sidebar-nav li a::before {

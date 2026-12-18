@@ -13,7 +13,7 @@ namespace THM\Organizer\Views\HTML;
 
 use Joomla\CMS\Uri\Uri;
 use Joomla\CMS\HTML\Helpers\Sidebar;
-use THM\Organizer\Adapters\{Application, Document, Text};
+use THM\Organizer\Adapters\{Application, Document, HTML, Text};
 use THM\Organizer\Helpers\{Can, Organizations};
 
 /**
@@ -32,7 +32,7 @@ trait ToCed
         $viewName = strtolower(Application::uqClass($this));
 
         Sidebar::addEntry(
-            '<span class="icon-home"></span> Organizer',
+            HTML::icon('fa fa-home') . ' Organizer',
             $this->menURL('organizer'),
             $viewName === 'organizer'
         );

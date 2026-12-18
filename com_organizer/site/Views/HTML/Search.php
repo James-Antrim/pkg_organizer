@@ -38,23 +38,23 @@ class Search extends ListView
 
             switch ($type) {
                 case 'curriculum':
-                    $icon = '<span class="icon-grid-2"></span>';
+                    $icon = HTML::icon('fa fa-th');
                     $text = Text::_('CURRICULUM');
                     break;
                 case 'grid':
-                    $icon = '<span class="icon-calendar"></span>';
+                    $icon = HTML::icon('fa fa-calendar-alt');
                     $text = Text::_('SCHEDULE');
                     break;
                 case 'list':
-                    $icon = '<span class="icon-list"></span>';
+                    $icon = HTML::icon('fa fa-list');
                     $text = Text::_('INSTANCES');
                     break;
                 case 'subjects':
-                    $icon = '<span class="icon-list"></span>';
+                    $icon = HTML::icon('fa fa-list');
                     $text = Text::_('SUBJECTS');
                     break;
                 case 'subject':
-                    $icon = '<span class="icon-book"></span>';
+                    $icon = HTML::icon('fa fa-book');
                     $text = Text::_('SUBJECT');
                     break;
             }

@@ -34,7 +34,7 @@ class Groups extends ListView
         /** @var DropdownButton $functions */
         $functions    = $toolbar->dropdownButton('functions-group', 'ORGANIZER_FUNCTIONS')
             ->toggleSplit(false)
-            ->icon('icon-ellipsis-h')
+            ->icon('fa fa-ellipsis-h')
             ->buttonClass('btn btn-action')
             ->listCheck(true);
         $functionsBar = $functions->getChildToolbar();

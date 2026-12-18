@@ -94,7 +94,7 @@
     padding: 0.4rem 0.1rem;
 }
 
-.instances-grid > div .grid-item.new .icon-warning-2::before {
+.instances-grid > div .grid-item.new .fa.fa-exclamation-triangle::before {
     color: #80ba24;
 }
 
@@ -103,7 +103,7 @@
     text-decoration: line-through;
 }
 
-.instances-grid > div .grid-item.removed .icon-warning-2::before {
+.instances-grid > div .grid-item.removed .fa.fa-exclamation-triangle::before {
     color: #9c132e;
 }
 
@@ -119,7 +119,7 @@
     margin-top: 0.4rem;
 }
 
-.instances-grid > div .grid-item .grid-tools [class^=icon-] {
+.instances-grid > div .grid-item .grid-tools i {
     font-size: 1.1rem;
     margin-right: 0.4rem;
 }

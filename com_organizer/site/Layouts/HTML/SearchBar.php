@@ -11,6 +11,7 @@
 namespace THM\Organizer\Layouts\HTML;
 
 use Joomla\CMS\Language\Text;
+use THM\Organizer\Adapters\HTML;
 use THM\Organizer\Views\HTML\ListView;
 
 /**
@@ -21,7 +22,7 @@ class SearchBar
     /**
      * Renders the search bar.
      *
-     * @param   ListView  $view
+     * @param ListView $view
      */
     public static function render(ListView $view): void
     {
@@ -50,7 +51,7 @@ class SearchBar
                     <span class="filter-search-bar__label visually-hidden"><?php echo $search->__get('label'); ?></span>
                     <button type="submit" class="filter-search-bar__button btn btn-primary"
                             aria-label="<?php echo Text::_('JSEARCH_FILTER_SUBMIT'); ?>">
-                        <span class="filter-search-bar__button-icon icon-search" aria-hidden="true"></span>
+                        <?php echo HTML::icon('fa fa-search filter-search-bar__button-icon'); ?>
                     </button>
                 </div>
             </div>
@@ -61,7 +62,7 @@ class SearchBar
             <?php if ($filtersExist) : ?>
                 <button type="button" class="filter-search-actions__button btn btn-primary js-stools-btn-filter">
                     <?php echo Text::_('JFILTER_OPTIONS'); ?>
-                    <span class="icon-angle-down" aria-hidden="true"></span>
+                    <?php echo HTML::icon('fa fa-angle-down'); ?>
                 </button>
                 <button type="button" class="filter-search-actions__button btn btn-primary js-stools-btn-clear">
                     <?php echo Text::_('JSEARCH_FILTER_CLEAR'); ?>

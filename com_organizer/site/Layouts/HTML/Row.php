@@ -30,8 +30,8 @@ class Row
     /**
      * Renders a check all box style list header.
      *
-     * @param   int     $rowNo  the row iteration count
-     * @param   object  $item   the item being rendered
+     * @param int    $rowNo the row iteration count
+     * @param object $item  the item being rendered
      */
     private static function check(int $rowNo, object $item): void
     {
@@ -45,8 +45,8 @@ class Row
     /**
      * Renders a sorting tool.
      *
-     * @param   object  $item     the item being rendered
-     * @param   bool    $enabled  whether sorting has been enabled
+     * @param object $item    the item being rendered
+     * @param bool   $enabled whether sorting has been enabled
      */
     private static function ordering(object $item, bool $enabled): void
     {
@@ -65,7 +65,7 @@ class Row
         ?>
         <td class="text-center d-none d-md-table-cell">
             <span <?php echo HTML::properties($props); ?>>
-                <span class="icon-ellipsis-v"></span>
+            <?php echo HTML::icon('fa fa-ellipsis-v'); ?>
             </span>
             <?php if ($item->access and $enabled) : ?>
                 <!--suppress HtmlFormInputWithoutLabel -->
@@ -79,10 +79,10 @@ class Row
     /**
      * Renders a list item.
      *
-     * @param   ListView    $view         the view being rendered
-     * @param   int|string  $index        the row index being rendered
-     * @param   object      $item         the item being rendered
-     * @param   bool        $dragEnabled  whether the table has drag enabled
+     * @param ListView   $view        the view being rendered
+     * @param int|string $index       the row index being rendered
+     * @param object     $item        the item being rendered
+     * @param bool       $dragEnabled whether the table has drag enabled
      */
     public static function render(ListView $view, int|string $index, object $item, bool $dragEnabled = false): void
     {
@@ -102,7 +102,7 @@ class Row
             $headers = (!isset($view->colScope) or $view->colScope === false) ? $view->headers : $view->headers[$view->colScope];
             foreach ($headers as $column => $header) {
                 $linkType = (!empty($header['link']) and in_array($header['link'], self::LINK_TYPES)) ?
-                    $header['link'] : self::NO;
+                        $header['link'] : self::NO;
 
                 $header['properties'] = $header['properties'] ?? [];
                 switch ($header['type']) {
@@ -134,17 +134,12 @@ class Row
     /**
      * Renders a check all box style list header.
      *
-     * @param   object  $item            the current row item
-     * @param   string  $column          the current column
-     * @param   bool    $administration  the display context (false: public, true: admin)
-     * @param   int     $linkType        the link type to use for the displayed column value
+     * @param object $item           the current row item
+     * @param string $column         the current column
+     * @param bool   $administration the display context (false: public, true: admin)
+     * @param int    $linkType       the link type to use for the displayed column value
      */
-    private static function text(object $item,
-        string $column,
-        bool $administration,
-        int $linkType,
-        bool $localize = false,
-        bool $header = false): void
+    private static function text(object $item, string $column, bool $administration, int $linkType, bool $localize = false, bool $header = false): void
     {
         $tip   = '';
         $value = $item->$column ?? '';

@@ -19,27 +19,16 @@ use THM\Organizer\Adapters\{HTML, Text};
  */
 class Help extends ToolbarButton
 {
-    /**
-     * Button type
-     * @var    string
-     */
-    protected $_name = 'Help';
+    /** @inheritDoc */
+    protected $name = 'Help';
 
-    /**
-     * Fetch the HTML for the button
-     *
-     * @param   string  $type         unused
-     * @param   string  $topic        the help topic.
-     * @param   bool    $showContext  whether to differentiate the help text
-     *
-     * @return  string
-     */
+    /** @inheritDoc */
     public function fetchButton(string $type = 'Help', string $topic = '', bool $showContext = true): string
     {
         $attribs  = ['class="btn btn-small"', 'rel="help"', 'onclick="' . $this->getCommand($topic) . '"'];
         $attribs  = implode(' ', $attribs);
         $constant = ($topic and $showContext) ? 'ORGANIZER_HELP_' . strtoupper($topic) : 'ORGANIZER_HELP';
-        $icon     = '<span class="icon-question-sign" aria-hidden="true"></span>';
+        $icon     = HTML::icon('fa fa-question');
         $text     = Text::_($constant);
 
         HTML::_('behavior.core');
@@ -47,24 +36,16 @@ class Help extends ToolbarButton
         return "<button $attribs>$icon$text</button>";
     }
 
-    /**
-     * Get the button CSS id
-     *
-     * @param   string  $type  The button type.
-     * @param   string  $name  The name of the button.
-     *
-     * @return  string  Button CSS Id
-     * @noinspection PhpUnusedParameterInspection
-     */
+    /** @inheritDoc */
     public function fetchId(string $type = 'Link', string $name = ''): string
     {
-        return $this->_parent->getName() . '-' . $name;
+        return parent::getName() . '-' . $name;
     }
 
     /**
      * Get the JavaScript command for the button
      *
-     * @param   string  $topic  the help topic
+     * @param string $topic the help topic
      *
      * @return  string   JavaScript command string
      */
@@ -77,5 +58,4 @@ class Help extends ToolbarButton
 
         return "Joomla.popupWindow('$url', '" . Text::_('ORGANIZER_HELP', true) . "', 700, 500, 1)";
     }
-
 }
