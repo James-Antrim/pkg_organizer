@@ -10,8 +10,7 @@
 
 namespace THM\Organizer\Views\HTML;
 
-use Joomla\CMS\Uri\Uri;
-use THM\Organizer\Adapters\{Document, HTML, Text};
+use THM\Organizer\Adapters\{Document, HTML, Route, Text};
 use THM\Organizer\Helpers\Pools;
 
 /**
@@ -63,7 +62,7 @@ class Curriculum extends ItemView
      */
     private function getPanelItem(array $item): string
     {
-        $base         = Uri::base() . '?option=com_organizer&view=';
+        $base         = '?option=com_organizer&view=';
         $itemTemplate = '<div class="item ITEMCLASS">ITEMCONTENT</div>';
         $itemClass    = 'item-blank';
         $itemContent  = '';
@@ -86,31 +85,30 @@ class Curriculum extends ItemView
                 $crp       = empty($item['creditPoints']) ? '' : "{$item['creditPoints']} CrP";
                 $url       = $base . "subject&id={$item['subjectID']}";
 
-                $links .= HTML::tip(HTML::icon('fa fa-book'), "subject-link-$contextID", 'SUBJECT_ITEM', [], $url, true);
+                $links .= HTML::tip(HTML::icon('fa fa-book'), "subject-link-$contextID", 'SUBJECT_ITEM', [], Route::_($url), true);
 
                 if (!empty($item['eventID'])) {
-                    $iUrl = $base . "Instances&eventID={$item['eventID']}&layout=";
+                    $iUrl = $base . "instances&eventID={$item['eventID']}&layout=";
 
                     $icon  = HTML::icon('fa fa-calendar');
-                    $links .= HTML::tip($icon, "schedule-link-$contextID", 'SCHEDULE', [], $iUrl . 'grid', true);
+                    $links .= HTML::tip($icon, "schedule-link-$contextID", 'SCHEDULE', [], Route::_($iUrl . 'grid'), true);
 
                     $icon  = HTML::icon('fa fa-list');
-                    $links .= HTML::tip($icon, "instances-link-$contextID", 'INSTANCES', [], $iUrl . 'list', true);
+                    $links .= HTML::tip($icon, "instances-link-$contextID", 'INSTANCES', [], Route::_($iUrl . 'list'), true);
                 }
 
                 $itemClass = 'item-subject';
             }
             else {
                 $crp = Pools::crpText($item);
-                $url = $base . 'Subjects';
-                $url .= "&programID={$this->item['programID']}&poolID={$item['poolID']}";
+                $url = "{$base}subjects&programID={$this->item['programID']}&poolID={$item['poolID']}";
 
                 $itemClass = 'item-pool';
             }
 
             Text::unpack($item['name']);
 
-            $title       = HTML::link($url, $item['name'], $attributes);
+            $title       = HTML::link(Route::_($url), $item['name'], $attributes);
             $itemContent .= '<div class="item-title">' . $title . '</div>';
             $itemContent .= $crp ? '<div class="item-crp">' . $crp . '</div>' : '';
             $itemContent .= $links ? '<div class="item-tools">' . $links . '</div>' : '';
