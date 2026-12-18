@@ -260,7 +260,7 @@ trait ListsInstances
                         $buttons[] = HTML::tip($icon, "manage-$instance->instanceID", 'MANAGE_BOOKING', $attribs, $url);
                     } // Never allow creation of bookings for past instances
                     elseif ($instance->registration) {
-                        $url       = Routing::getTaskURL('bookings.manage', $instanceID);
+                        $url       = Routing::getTaskURL('booking.manage', $instanceID);
                         $buttons[] = HTML::tip($icon, "manage-$instance->instanceID", 'MANAGE_BOOKING', $attribs, $url);
                     }
 

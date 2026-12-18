@@ -136,7 +136,7 @@ class Instance extends ListView
 
             if ($buttons['manageList']) {
                 $button = new Highlander('bookings', Text::_('MANAGE_BOOKINGS'));
-                $button->icon('fa fa-users')->task('Bookings.manage');
+                $button->icon('fa fa-users')->task('booking.manage');
                 $listBar->appendButton($button);
             }
         }

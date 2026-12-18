@@ -387,7 +387,7 @@ class Instances extends ListView
                             $url = Routing::getViewURL('booking', $item->bookingID);
                         }
                         elseif ($item->registration and !$item->expired) {
-                            $url = Routing::getTaskURL('bookings.manage', $instanceID);
+                            $url = Routing::getTaskURL('booking.manage', $instanceID);
                         }
 
                         if ($url) {
