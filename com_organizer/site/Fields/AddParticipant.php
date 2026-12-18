@@ -42,7 +42,7 @@ class AddParticipant extends FormField
         $attributes = [
             'aria-label="' . Text::_('ADD_PARTICIPANT') . '"',
             'class="btn hasTooltip"',
-            'onclick="Joomla.submitbutton(\'bookings.addParticipant\');"',
+            'onclick="Joomla.submitbutton(\'booking.addParticipant\');"',
             'title="' . Text::_('ADD_PARTICIPANT') . '"',
             'type="submit"'
         ];
