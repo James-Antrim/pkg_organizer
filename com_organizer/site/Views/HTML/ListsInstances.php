@@ -11,7 +11,7 @@
 
 namespace THM\Organizer\Views\HTML;
 
-use THM\Organizer\Adapters\{Application, HTML, Text, User};
+use THM\Organizer\Adapters\{Application, HTML, Route, Text, User};
 use THM\Organizer\Helpers\{Can, Dates, Instances as Helper, Roles, Routing};
 use stdClass;
 
@@ -50,7 +50,7 @@ trait ListsInstances
 
         $instance->expired = ($instance->date < $today or ($isToday and $instance->endTime < $now));
         $instance->full    = (!empty($item->capacity) and $item->current >= $item->capacity);
-        $instance->link    = Routing::getViewURL('Instance', $instanceID);
+        $instance->link    = Route::_("?option=com_organizer&view=instance&id=$instanceID");
 
         // Administrator, planer, or person of responsibility
         if ($userID and Can::manage('instance', $instanceID)) {

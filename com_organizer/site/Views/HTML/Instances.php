@@ -12,7 +12,7 @@ namespace THM\Organizer\Views\HTML;
 
 use Joomla\CMS\Uri\Uri;
 use Joomla\CMS\MVC\View\ListView as Core;
-use THM\Organizer\Adapters\{Application, Document, HTML, Input, Text, Toolbar, User};
+use THM\Organizer\Adapters\{Application, Document, HTML, Input, Route, Text, Toolbar, User};
 use THM\Organizer\Buttons\{FormTarget, Highlander};
 use THM\Organizer\Helpers\{Dates, Instances as Helper, Organizations, Participation, Routing, Methods};
 use THM\Organizer\Layouts\HTML\Row;
@@ -48,7 +48,6 @@ class Instances extends ListView
         $this->toDo[] = 'Item URL from model.';
         $this->toDo[] = 'Revisit tools.';
         $this->toDo[] = 'Add the module number to the XLS output.';
-        $this->toDo[] = 'Title in view from model conditions.';
 
         $model = $this->model;
 
@@ -83,15 +82,6 @@ class Instances extends ListView
                 $toolbar->appendButton($manage);
             }
         }
-
-        $interval = match ((string) $this->state->get('list.interval')) {
-            'half' => Text::_('HALF_YEAR'),
-            'month' => Text::_('SELECTED_MONTH'),
-            'quarter' => Text::_('QUARTER'),
-            'term' => Text::_('SELECTED_TERM'),
-            'week' => Text::_('SELECTED_WEEK'),
-            default => Text::_('SELECTED_DAY'),
-        };
 
         $keyMap = [
             'ICS_URL'     => Text::_('ICS_URL'),
@@ -176,14 +166,6 @@ class Instances extends ListView
 
         $this->layout = 'list';
         $this->structureList();
-    }
-
-    /** @inheritDoc */
-    public function display($tpl = null): void
-    {
-        $this->empty = '';
-
-        parent::display($tpl);
     }
 
     /**
@@ -302,7 +284,7 @@ class Instances extends ListView
 
         $title = '<span class="date">' . Dates::formatDate($item->date) . '</span> ';
         $title .= '<span class="times">' . $item->startTime . ' - ' . $item->endTime . '</span><br>';
-        $title .= HTML::link($item->link, $name, ['target' => '_blank']);
+        $title .= HTML::link(Route::_($item->link), $name, ['target' => '_blank']);
         $title .= empty($item->method) ? '' : "<br><span class=\"method\">$item->method</span>";
 
         return $this->liGetTitle($item, $title);
@@ -355,7 +337,7 @@ class Instances extends ListView
             $key   = $title;
             Text::unpack($title);
             $title = '<span class="event">' . $title . '</span>';
-            $title = HTML::link($item->link, $title);
+            $title = HTML::link(Route::_($item->link), $title);
 
             if (empty($item->method)) {
                 $method = '';
@@ -472,11 +454,11 @@ class Instances extends ListView
             if ($item->subjectID) {
                 $icon    = HTML::icon('fa fa-book');
                 $tip     = 'READ_SUBJECT_DOCUMENTATION';
-                $url     = Routing::getViewURL('subject', $item->subjectID);
+                $url     = Route::_("?option=com_organizer&view=instance&id=$item->subjectID");
                 $tools[] = HTML::tip($icon, "$context-instance-documentation", $tip, [], $url);
             }
 
-            $tools[] = HTML::tip(HTML::icon('fa fa-info-circle'), "$context-instance-item", 'ITEM_VIEW', [], $item->link);
+            $tools[] = HTML::tip(HTML::icon('fa fa-info-circle'), "$context-instance-item", 'ITEM_VIEW', [], Route::_($item->link));
 
             $comment = $this->resolveLinks($item->comment, $tools);
             $comment = empty(trim($comment)) ? '' : "<br><span class=\"comment\">$comment</span>";
@@ -551,7 +533,6 @@ class Instances extends ListView
         /** @var Model $model */
         $model = $this->getModel();
 
-        $this->empty      = '';
         $this->model      = $model;
         $this->statusDate = date('Y-m-d 00:00:00', strtotime('-14 days'));
 

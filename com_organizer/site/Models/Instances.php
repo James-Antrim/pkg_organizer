@@ -89,6 +89,7 @@ class Instances extends ListModel
             $form->removeField('categoryID', 'filter');
             $form->removeField('groupID', 'filter');
             $form->removeField('methodID', 'filter');
+            $form->removeField('my', 'list');
             $form->removeField('organizationID', 'filter');
             $form->removeField('personID', 'filter');
             $form->removeField('roomID', 'filter');

@@ -215,7 +215,7 @@ class Instances extends ResourceHelper implements Routable
                 $view = 'termin';
         }
 
-        $segments = ['id' => $query['id'], 'view' => $view];
+        $segments = ['view' => $view, 'id' => $query['id']];
 
         if ($layout === 'edit') {
             $segments['layout'] = $edit;
@@ -1340,8 +1340,8 @@ class Instances extends ResourceHelper implements Routable
             return $query;
         }
 
-        // id
-        // id/layout
+        // view/id/layout?
+        array_shift($segments);
 
         if (!$id = array_shift($segments)) {
             return [];

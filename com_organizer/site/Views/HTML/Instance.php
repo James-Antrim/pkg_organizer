@@ -11,8 +11,8 @@
 namespace THM\Organizer\Views\HTML;
 
 use stdClass;
-use THM\Organizer\Adapters\{Application, HTML, Input, Text, Toolbar, User};
-use THM\Organizer\Helpers\{Can, Dates, Instances as Helper, Routing};
+use THM\Organizer\Adapters\{Application, HTML, Input, Route, Text, Toolbar, User};
+use THM\Organizer\Helpers\{Can, Dates, Instances as Helper};
 use THM\Organizer\Buttons\{FormTarget, Highlander};
 use THM\Organizer\Models\Instance as Model;
 
@@ -142,7 +142,7 @@ class Instance extends ListView
         }
 
         if ($instance->subjectID) {
-            $url = Routing::getViewURL('subject', $instance->subjectID);
+            $url = Route::_("?option=com_organizer&view=subject&id=$instance->subjectID");
             $itemBar->linkButton('subject', Text::_('SUBJECT_ITEM'))->target('_blank')->url($url)->icon('fa fa-book');
         }
 
