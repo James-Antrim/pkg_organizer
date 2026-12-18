@@ -130,7 +130,7 @@ class Instance extends ListView
 
             if ($buttons['manage']) {
                 $button = new FormTarget('booking', Text::_('MANAGE_BOOKING'));
-                $button->icon('fa fa-users')->task('Booking.manageThis');
+                $button->icon('fa fa-users')->task('booking.manageThis');
                 $itemBar->appendButton($button);
             }
 

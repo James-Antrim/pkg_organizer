@@ -92,7 +92,7 @@ class Booking extends Participants
                     $text = Text::_('REOPEN');
                 }
 
-                $toolbar->standardButton('open', $text, 'Booking.open')->icon($icon);
+                $toolbar->standardButton('open', $text, 'booking.open')->icon($icon);
             }
             elseif ($started and !$this->booking->endTime) {
                 $text = $notOver ? Text::_('MANUALLY_CLOSE_PRE') : Text::_('MANUALLY_CLOSE_POST');
