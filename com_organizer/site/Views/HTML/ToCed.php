@@ -187,6 +187,10 @@ trait ToCed
                 'url'    => $this->menURL('attendancetypes'),
                 'active' => $viewName === 'attendancetypes'
             ];
+            $items[Text::_('BOOKINGS')]         = [
+                'url'    => $this->menURL('bookings'),
+                'active' => $viewName === 'bookings'
+            ];
             $items[Text::_('COLORS')]           = [
                 'url'    => $this->menURL('colors'),
                 'active' => $viewName === 'colors'
